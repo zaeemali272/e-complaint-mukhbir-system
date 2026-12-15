@@ -5,11 +5,21 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddControllers();
 builder.Services.AddSingleton<DatabaseConnectionFactory>();
+// Allowed frontend origins: localhost for dev plus anything configured in
+// Cors:AllowedOrigins (appsettings / environment), e.g. the Vercel domain:
+//   Cors__AllowedOrigins__0=https://e-complaint-mukhbir-system.vercel.app
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? Array.Empty<string>();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendPolicy", policy =>
     {
-        policy.WithOrigins("http://localhost:3000", "https://localhost:3000")
+        policy.WithOrigins(
+                  allowedOrigins
+                      .Concat(new[] { "http://localhost:3000", "https://localhost:3000" })
+                      .Distinct()
+                      .ToArray())
               .AllowAnyHeader()
               .AllowAnyMethod();
     });
@@ -46,5 +56,8 @@ app.UseCors("FrontendPolicy");
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Simple liveness probe for hosting platforms / manual checks.
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.Run();
