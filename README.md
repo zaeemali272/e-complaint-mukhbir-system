@@ -47,18 +47,22 @@ npm run dev                  # http://localhost:3000
 - With the backend running, set `NEXT_PUBLIC_API_BASE_URL=http://localhost:5068`
   (this is also the dev default when unset) and add your Clerk keys to use live auth.
 
-## Deploying the Frontend to Vercel (testing)
-Vercel hosts the Next.js frontend only — the ASP.NET Core API and SQL Server
-cannot run on Vercel and need a separate host (e.g. Azure App Service + Azure SQL,
-or any Windows/Linux host with SQL Server) for the full live flow.
+## Deploying to Vercel (live, free)
+The live deployment runs entirely free: Next.js on Vercel, Clerk email-OTP
+authentication, and Neon Postgres. The frontend's built-in API routes
+(`frontend/src/app/api/areas`, `users/me`, `users/onboarding`) mirror the
+ASP.NET Core endpoints and rules (role validation, max 10 Mukhbirs per area,
+officer badge/rank) against Postgres; schema + area seed are created
+idempotently on first request (`frontend/src/lib/db.ts`). The ASP.NET Core +
+SQL Server implementation in `backend/` + `database/` remains the lab version
+and can still be used locally by setting `NEXT_PUBLIC_API_BASE_URL`.
 
 1. Import this repository in Vercel and set **Root Directory** to `frontend`.
 2. Environment variables (see `frontend/.env.example`):
-   - `NEXT_PUBLIC_API_BASE_URL` — deployed backend URL; leave unset for demo mode.
-   - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` — leave unset for demo session.
-   - `NEXT_PUBLIC_ENABLE_DEMO_MODE` — `true` (default) keeps mock-data fallback.
-3. Deploy. In demo mode the full UI flow (sign-in → onboarding → dashboard) is testable
-   with no backend at all.
-4. When the backend is hosted, allow the Vercel origin in its CORS config, e.g.
-   environment variable `Cors__AllowedOrigins__0=https://<your-app>.vercel.app`,
-   and set `NEXT_PUBLIC_API_BASE_URL` on Vercel to the backend URL, then redeploy.
+   - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` — Clerk app keys
+     (email verification code / OTP enabled in the Clerk dashboard).
+   - `DATABASE_URL` — Neon Postgres connection string.
+   - `NEXT_PUBLIC_ENABLE_DEMO_MODE=false` — real mode, no mock fallback.
+   - `NEXT_PUBLIC_API_BASE_URL` — leave unset on Vercel (built-in API routes).
+3. Deploy. Sign-in asks for an email OTP code, onboarding writes to Postgres,
+   and the dashboard reads the real profile.

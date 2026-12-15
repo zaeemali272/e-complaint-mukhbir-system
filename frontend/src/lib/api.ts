@@ -6,13 +6,13 @@ import type {
 } from "@/types/user";
 import { DEMO_AREAS, getDemoProfile, saveDemoProfile } from "@/lib/mock-data";
 
-// In production (e.g. Vercel) there is no localhost backend: when
-// NEXT_PUBLIC_API_BASE_URL is unset, skip the fetch entirely and let the
-// demo-mode fallback below handle it instead of firing a doomed
-// mixed-content request to http://localhost from an https page.
+// API location:
+// - NEXT_PUBLIC_API_BASE_URL set: use that backend (e.g. the ASP.NET Core
+//   API at http://localhost:5068 during local lab work).
+// - Unset: use this app's own Next.js API routes (/api/...) backed by
+//   Neon Postgres — that is how the free Vercel deployment runs live.
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ||
-  (process.env.NODE_ENV === "development" ? "http://localhost:5068" : "");
+  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ?? "";
 
 const DEMO_MODE_ENABLED =
   process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE !== "false";
@@ -58,13 +58,15 @@ export async function getAreas(
   token?: string | null
 ): Promise<ApiResult<Area[]>> {
   try {
-    if (!API_BASE_URL) throw new Error("API base URL not configured");
     const response = await fetch(`${API_BASE_URL}/api/areas`, {
       method: "GET",
       headers: buildHeaders(token),
       cache: "no-store",
     });
 
+    if (response.status === 503 && DEMO_MODE_ENABLED) {
+      return { data: DEMO_AREAS, error: null, status: 200, isDemo: true };
+    }
     if (!response.ok) {
       const errorMsg = await extractErrorMessage(response);
       return { data: null, error: errorMsg, status: response.status };
@@ -94,7 +96,6 @@ export async function getCurrentUser(
   clerkUserId?: string | null
 ): Promise<ApiResult<UserProfile>> {
   try {
-    if (!API_BASE_URL) throw new Error("API base URL not configured");
     const query = clerkUserId
       ? `?clerkUserId=${encodeURIComponent(clerkUserId)}`
       : "";
@@ -104,6 +105,13 @@ export async function getCurrentUser(
       cache: "no-store",
     });
 
+    if (response.status === 503 && DEMO_MODE_ENABLED) {
+      const demoProfile = getDemoProfile();
+      if (demoProfile) {
+        return { data: demoProfile, error: null, status: 200, isDemo: true };
+      }
+      return { data: null, error: null, status: 404, isDemo: true };
+    }
     if (response.status === 404) {
       return { data: null, error: null, status: 404 };
     }
@@ -144,13 +152,15 @@ export async function submitOnboarding(
   token?: string | null
 ): Promise<ApiResult<UserProfile>> {
   try {
-    if (!API_BASE_URL) throw new Error("API base URL not configured");
     const response = await fetch(`${API_BASE_URL}/api/users/onboarding`, {
       method: "POST",
       headers: buildHeaders(token),
       body: JSON.stringify(payload),
     });
 
+    if (response.status === 503 && DEMO_MODE_ENABLED) {
+      throw new Error("Backend not configured; using demo mode");
+    }
     if (!response.ok) {
       const errorMsg = await extractErrorMessage(response);
       return { data: null, error: errorMsg, status: response.status };
