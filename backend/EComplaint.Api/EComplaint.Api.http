@@ -1,0 +1,6 @@
+@EComplaint.Api_HostAddress = http://localhost:5068
+
+GET {{EComplaint.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

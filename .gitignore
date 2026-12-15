@@ -1,0 +1,31 @@
+# .NET / C# build outputs & local user settings
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.dbmdl
+*.jfm
+appsettings.Development.json
+appsettings.*.local.json
+
+# Next.js / Node dependencies, build cache & environment secrets
+**/node_modules/
+**/.next/
+**/out/
+**/.env
+**/.env.local
+**/.env*.local
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local database backups / temporary SQL artifacts (keep .sql scripts in database/)
+*.bak
+*.mdf
+*.ldf
+*.dacpac
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
