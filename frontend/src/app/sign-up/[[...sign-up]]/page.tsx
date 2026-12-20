@@ -13,6 +13,7 @@ export default function SignUpPage() {
     <div className="flex min-h-screen flex-col bg-slate-50">
       <PortalHeader />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-12">
+        <p className="mb-4 text-center text-sm text-slate-600">Citizen registration with email OTP. Mukhbir and Police Officer accounts are issued by the higher authority.</p>
         {isClerkActive ? (
           <Suspense
             fallback={
@@ -51,6 +52,12 @@ export default function SignUpPage() {
             </p>
           </div>
         )}
+        <p className="mt-5 text-center text-sm text-slate-500">
+          Mukhbir or Police Officer?{" "}
+          <Link href="/staff-login" className="font-medium text-teal-800 underline hover:text-teal-900">
+            Staff login with assigned credentials
+          </Link>
+        </p>
       </main>
     </div>
   );

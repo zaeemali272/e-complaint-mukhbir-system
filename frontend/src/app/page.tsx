@@ -17,7 +17,7 @@ const ROLE_CARDS = [
     accent: "border-amber-600",
     badge: "bg-amber-50 text-amber-900 border-amber-200",
     summary:
-      "Registered local informants (up to 10 per precinct) review pending area complaints to verify authenticity before an official FIR is generated.",
+      "Assigned local witness for the area. Reviews complaints from their area and confirms whether the incident actually happened before it proceeds to police.",
   },
   {
     role: "Police Officer",
@@ -39,16 +39,15 @@ export default function HomePage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-10">
           <div className="max-w-3xl">
             <p className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-              Stage 1: Authentication &amp; Role-Based Onboarding
+              Online FIR System: Complaint → Mukhbir Verification → FIR
             </p>
             <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
               Verified Crime Reporting &amp; Precinct Case Intake
             </h1>
             <p className="mt-4 text-base leading-relaxed text-slate-600 sm:text-lg">
-              Sign in with Clerk to verify your identity, complete your civic
-              profile with CNIC and residential precinct, and access your
-              role-specific workspace as a Complainant, Area Mukhbir, or Police
-              Officer.
+              Citizens register complaints with email OTP sign-in. The area
+              Mukhbir verifies each complaint as a witness, and the police
+              station registers the FIR and schedules your visit.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -65,13 +64,13 @@ export default function HomePage() {
                     href="/sign-in"
                     className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
                   >
-                    Sign In to Portal
+                    Citizen Sign In (Email OTP)
                   </Link>
                   <Link
                     href="/sign-up"
                     className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
                   >
-                    Create New Account
+                    Citizen Sign Up (Email OTP)
                   </Link>
                   {!isClerkActive && (
                     <button
@@ -85,6 +84,12 @@ export default function HomePage() {
                 </>
               )}
             </div>
+            <p className="mt-4 text-sm text-slate-500">
+              Mukhbir or Police Officer?{" "}
+              <Link href="/staff-login" className="font-medium text-teal-800 underline hover:text-teal-900">
+                Staff login with assigned credentials
+              </Link>
+            </p>
           </div>
         </section>
 
@@ -97,8 +102,8 @@ export default function HomePage() {
               System Roles
             </h2>
             <p className="text-sm text-slate-500">
-              Assigned during Stage 1 onboarding and synced with{" "}
-              <code className="font-mono text-xs text-slate-700">dbo.Users</code>
+              Citizens sign up with email OTP. Mukhbir and Police Officer
+              accounts are assigned by the higher authority.
             </p>
           </div>
 
@@ -129,7 +134,7 @@ export default function HomePage() {
             id="flow-heading"
             className="text-base font-semibold text-slate-900"
           >
-            Stage 1 Authentication &amp; Sync Flow
+            How a Complaint Becomes an FIR
           </h2>
           <ol className="mt-4 grid gap-4 text-sm text-slate-600 sm:grid-cols-3">
             <li className="rounded-lg border border-slate-200 bg-slate-50 p-4">
@@ -137,10 +142,10 @@ export default function HomePage() {
                 STEP 01
               </span>
               <p className="mt-1 font-semibold text-slate-900">
-                Clerk Sign-In / Sign-Up
+                Citizen Registers Complaint
               </p>
               <p className="mt-1">
-                User authenticates via Clerk on the Next.js frontend.
+                Citizen signs in with an email OTP code and files the complaint for the area where it happened.
               </p>
             </li>
             <li className="rounded-lg border border-slate-200 bg-slate-50 p-4">
@@ -148,11 +153,10 @@ export default function HomePage() {
                 STEP 02
               </span>
               <p className="mt-1 font-semibold text-slate-900">
-                Profile Check (<code className="font-mono text-xs">GET /api/users/me</code>)
+Mukhbir Witness Verification
               </p>
               <p className="mt-1">
-                Frontend verifies whether the <code className="font-mono text-xs">ClerkUserId</code> exists in{" "}
-                <code className="font-mono text-xs">dbo.Users</code>.
+The Mukhbir of that area confirms whether the incident actually happened and approves or rejects it with remarks.
               </p>
             </li>
             <li className="rounded-lg border border-slate-200 bg-slate-50 p-4">
@@ -160,11 +164,10 @@ export default function HomePage() {
                 STEP 03
               </span>
               <p className="mt-1 font-semibold text-slate-900">
-                Role Onboarding (<code className="font-mono text-xs">POST /api/users/onboarding</code>)
+FIR Registration &amp; Station Visit
               </p>
               <p className="mt-1">
-                New users submit Full Name, CNIC, Phone, Residential Area, and
-                Role (plus Badge/Rank for Police Officers).
+The Police Officer registers the FIR with an official FIR number, or rejects it, and schedules the citizen station visit.
               </p>
             </li>
           </ol>

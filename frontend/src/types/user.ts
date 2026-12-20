@@ -29,6 +29,8 @@ export interface UserProfile {
   rank?: string | null;
   createdAt?: string;
   dashboardSections?: string[];
+  authKind?: "staff" | "clerk";
+  username?: string;
 }
 
 export interface OnboardingPayload {
@@ -38,7 +40,7 @@ export interface OnboardingPayload {
   phone: string;
   email: string;
   areaId: number;
-  role: UserRole;
+  role?: UserRole;
   badgeNumber?: string;
   rank?: string;
   stationName?: string;

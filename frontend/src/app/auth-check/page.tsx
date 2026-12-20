@@ -3,58 +3,42 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PortalHeader } from "@/components/layout/portal-header";
-import { useAppAuth } from "@/components/auth/app-auth-provider";
-import { getCurrentUser } from "@/lib/api";
+import { getMyProfile } from "@/lib/api";
 
+/**
+ * After Clerk OTP sign-in: existing citizen profile -> dashboard,
+ * no profile yet -> citizen onboarding, no session -> sign-in.
+ * Staff sessions skip this and land on the dashboard directly.
+ */
 export default function AuthCheckPage() {
   const router = useRouter();
-  const { isLoaded, isSignedIn, userId, getToken } = useAppAuth();
   const [error, setError] = useState<string | null>(null);
-  const [checking, setChecking] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    if (!isLoaded) return;
-
-    if (!isSignedIn || !userId) {
-      router.replace("/sign-in");
-      return;
-    }
-
     let cancelled = false;
-
     async function verifyProfile() {
-      const token = await getToken();
-      const result = await getCurrentUser(token, userId);
-
+      const result = await getMyProfile();
       if (cancelled) return;
-
-      if (result.error) {
-        setError(result.error);
-        setChecking(false);
-        return;
-      }
-
       if (result.data) {
         router.replace("/dashboard");
         return;
       }
-
-      router.replace("/onboarding");
+      if (result.status === 404) {
+        router.replace("/onboarding");
+        return;
+      }
+      if (result.status === 401) {
+        router.replace("/sign-in");
+        return;
+      }
+      setError(result.error ?? "Unable to verify your profile.");
     }
-
     void verifyProfile();
-
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, isSignedIn, userId, getToken, router, retryCount]);
-
-  const handleRetry = () => {
-    setError(null);
-    setChecking(true);
-    setRetryCount((c) => c + 1);
-  };
+  }, [router, retryCount]);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
@@ -65,7 +49,7 @@ export default function AuthCheckPage() {
           role="status"
           aria-live="polite"
         >
-          {checking && !error ? (
+          {!error ? (
             <>
               <div
                 className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-teal-700"
@@ -75,9 +59,7 @@ export default function AuthCheckPage() {
                 Verifying Account Profile
               </h1>
               <p className="mt-2 text-sm text-slate-600">
-                Checking <code className="font-mono text-xs">GET /api/users/me</code>{" "}
-                for your synced profile in{" "}
-                <code className="font-mono text-xs">dbo.Users</code>.
+                Checking your profile before opening the dashboard.
               </p>
             </>
           ) : (
@@ -88,7 +70,10 @@ export default function AuthCheckPage() {
               <p className="mt-2 text-sm text-slate-600">{error}</p>
               <button
                 type="button"
-                onClick={handleRetry}
+                onClick={() => {
+                  setError(null);
+                  setRetryCount((c) => c + 1);
+                }}
                 className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
               >
                 Retry Verification
