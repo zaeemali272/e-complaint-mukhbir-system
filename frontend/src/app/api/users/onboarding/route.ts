@@ -22,8 +22,9 @@ function conflict(message: string) {
 /**
  * Citizen onboarding only. Public sign-up (Clerk email OTP) is for
  * complainants; Mukhbir and Police Officer accounts are assigned by the
- * higher authority (staff_assignments by email) and sign in with email
- * OTP — they are auto-provisioned and never onboard here.
+ * higher authority (staff_assignments by email, assigned in Clerk/system)
+ * and sign in with email OTP — they never sign up or onboard here. Lab
+ * setup: one assigned email holds both staff roles (see db.ts).
  * Any role sent by the client is ignored; the role is forced Complainant.
  */
 export async function POST(request: NextRequest) {
@@ -53,7 +54,12 @@ export async function POST(request: NextRequest) {
     // Assigned staff email: provision + return the staff profile instead
     // of creating a citizen profile.
     const existingProfile = await loadProfileByClerkUserId(identity);
-    if (existingProfile && existingProfile.role !== "Complainant") {
+    if (
+      existingProfile &&
+      (existingProfile.role !== "Complainant" || existingProfile.isStaff)
+    ) {
+      // Assigned staff (incl. dual lab account): profile already exists,
+      // citizen onboarding never creates a second one.
       return NextResponse.json(existingProfile);
     }
   }

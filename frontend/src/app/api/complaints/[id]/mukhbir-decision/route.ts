@@ -10,7 +10,8 @@ function json(message: string, status: number) {
 
 /**
  * Mukhbir (area witness) decision: approve -> VERIFIED (proceeds to the
- * police officer), reject -> REJECTED_BY_MUKHBIR. Own area only.
+ * police officer), reject -> REJECTED_BY_MUKHBIR. Own area only
+ * (dual lab staff: any area).
  */
 export async function POST(
   request: NextRequest,
@@ -20,7 +21,7 @@ export async function POST(
   if (!isDatabaseConfigured()) return json("Database is not configured.", 503);
   const profile = await getCurrentProfile();
   if (!profile) return json("Authentication required.", 401);
-  if (profile.role !== "Mukhbir") {
+  if (!profile.staffRoles?.includes("Mukhbir")) {
     return json("Only the area Mukhbir can verify complaints.", 403);
   }
 
@@ -45,7 +46,7 @@ export async function POST(
   await ensureSchema();
   const complaint = await loadComplaint(complaintId);
   if (!complaint) return json("Complaint not found.", 404);
-  if (complaint.areaId !== profile.areaId) {
+  if (!profile.staffAllAreas && complaint.areaId !== profile.areaId) {
     return json("This complaint belongs to another area.", 403);
   }
   if (complaint.status !== "PENDING_MUKHBIR") {

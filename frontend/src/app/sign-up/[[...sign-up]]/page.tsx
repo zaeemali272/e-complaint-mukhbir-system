@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { SignUp } from "@clerk/nextjs";
 import Link from "next/link";
 import { PortalHeader } from "@/components/layout/portal-header";
@@ -10,15 +10,20 @@ import {
   clerkAppearance,
 } from "@/components/auth/clerk-appearance";
 import { useAppAuth } from "@/components/auth/app-auth-provider";
+import { markAuthFlowStarted } from "@/lib/browser-session";
 
 export default function SignUpPage() {
-  const { isClerkActive, signInDemo } = useAppAuth();
+  const { isLoaded, isSignedIn, isClerkActive, signInDemo } = useAppAuth();
+
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) markAuthFlowStarted();
+  }, [isLoaded, isSignedIn]);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <PortalHeader hideAuthActions />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-12">
-        <p className="mb-4 text-center text-sm text-slate-600">Citizen registration with email OTP. Mukhbir and Police Officer accounts are issued by the higher authority.</p>
+        <p className="mb-4 text-center text-sm text-slate-600">Citizen registration: verify your email with an OTP code and set a password. Mukhbir and Police Officer accounts are issued by the higher authority — no staff sign-up.</p>
         {isClerkActive ? (
           <Suspense
             fallback={<AuthCardSkeleton label="Loading sign-up..." />}
@@ -59,7 +64,7 @@ export default function SignUpPage() {
         <p className="mt-5 max-w-md text-center text-sm text-slate-600">
           Mukhbir or Police Officer? Sign in above with your{" "}
           <Link href="/staff-login" className="font-semibold text-gov-green underline hover:text-gov-green-dark">
-            assigned official email
+            assigned staff email
           </Link>{" "}
           — the OTP code will be sent to that email. Staff accounts are
           issued by the higher authority and cannot be registered online.

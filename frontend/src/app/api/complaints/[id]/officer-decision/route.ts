@@ -9,7 +9,8 @@ function json(message: string, status: number) {
 }
 
 /**
- * Police Officer actions on Mukhbir-verified complaints (own area only):
+ * Police Officer actions on Mukhbir-verified complaints (own area only;
+ * dual lab staff: any area):
  * - register_fir: VERIFIED -> FIR_REGISTERED with generated FIR number
  * - reject: VERIFIED -> REJECTED_BY_OFFICER
  * - schedule_visit: FIR_REGISTERED/VISIT_SCHEDULED -> VISIT_SCHEDULED
@@ -23,7 +24,7 @@ export async function POST(
   if (!isDatabaseConfigured()) return json("Database is not configured.", 503);
   const profile = await getCurrentProfile();
   if (!profile) return json("Authentication required.", 401);
-  if (profile.role !== "PoliceOfficer") {
+  if (!profile.staffRoles?.includes("PoliceOfficer")) {
     return json("Only the area Police Officer can perform this action.", 403);
   }
 
@@ -53,7 +54,7 @@ export async function POST(
   await ensureSchema();
   const complaint = await loadComplaint(complaintId);
   if (!complaint) return json("Complaint not found.", 404);
-  if (complaint.areaId !== profile.areaId) {
+  if (!profile.staffAllAreas && complaint.areaId !== profile.areaId) {
     return json("This complaint belongs to another area.", 403);
   }
 

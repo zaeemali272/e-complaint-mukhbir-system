@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
   if (!isDatabaseConfigured()) return json("Database is not configured.", 503);
   const profile = await getCurrentProfile();
   if (!profile) return json("Authentication required.", 401);
-  if (profile.role !== "Complainant") {
+  if (profile.role !== "Complainant" && !profile.isStaff) {
     return json("Only citizens can register complaints.", 403);
   }
 

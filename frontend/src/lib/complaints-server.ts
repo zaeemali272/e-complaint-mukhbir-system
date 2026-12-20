@@ -47,11 +47,13 @@ const COMPLAINT_SELECT = `
  * - Mukhbir: only own-area complaints (verification queue + history).
  * - PoliceOfficer: only own-area complaints that passed Mukhbir
  *   verification (VERIFIED onwards).
+ * - Dual lab staff (staffAllAreas): every complaint, every area.
  */
 export function canAccessComplaint(
   profile: CurrentProfile,
   complaint: Complaint
 ): boolean {
+  if (profile.staffAllAreas) return true;
   if (profile.role === "Complainant") {
     return complaint.complainantUserId === profile.userId;
   }
@@ -84,7 +86,15 @@ export async function listComplaintsForProfile(
 ): Promise<Complaint[]> {
   const sql = getSql();
   let rows: Row[];
-  if (profile.role === "Complainant") {
+  if (profile.staffAllAreas) {
+    rows = (await sql.query(
+      `${COMPLAINT_SELECT} ORDER BY
+         CASE WHEN c.status = 'PENDING_MUKHBIR' THEN 0
+              WHEN c.status = 'VERIFIED' THEN 1 ELSE 2 END,
+         c.created_at DESC`,
+      []
+    )) as Row[];
+  } else if (profile.role === "Complainant") {
     rows = (await sql.query(
       `${COMPLAINT_SELECT} WHERE c.complainant_user_id = $1 ORDER BY c.created_at DESC`,
       [profile.userId]

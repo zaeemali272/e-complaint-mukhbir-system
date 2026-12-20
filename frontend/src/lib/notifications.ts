@@ -34,9 +34,18 @@ export async function notifyAreaRole(
 ): Promise<void> {
   try {
     const sql = getSql();
+    // Area staff for the role, plus the dual lab staff account
+    // (staff_assignments role 'Staff', all areas) matched by email.
     const rows = await sql`
-      SELECT user_id FROM users
-      WHERE area_id = ${areaId} AND role = ${role} AND is_active = true`;
+      SELECT u.user_id FROM users u
+      WHERE u.is_active = true AND (
+        (u.area_id = ${areaId} AND u.role = ${role})
+        OR EXISTS (
+          SELECT 1 FROM staff_assignments sa
+          WHERE sa.is_active = true AND sa.role = 'Staff'
+            AND lower(sa.email) = lower(u.email)
+        )
+      )`;
     await notifyUsers(
       rows.map((r) => r.user_id as number),
       type,

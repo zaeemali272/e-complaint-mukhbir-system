@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BadgeCheck,
@@ -14,6 +16,7 @@ import {
 import { PortalHeader } from "@/components/layout/portal-header";
 import { PortalFooter } from "@/components/layout/portal-footer";
 import { useAppAuth } from "@/components/auth/app-auth-provider";
+import { isReturningVisitor } from "@/lib/returning-visitor";
 
 const ROLE_CARDS = [
   {
@@ -46,7 +49,7 @@ const FLOW_STEPS = [
   {
     icon: FileText,
     title: "Citizen Registers Complaint",
-    detail: "Sign in with an email OTP code and file the complaint for the area where it happened.",
+    detail: "Sign in and file the complaint for the area where it happened.",
   },
   {
     icon: Eye,
@@ -71,6 +74,15 @@ const AREAS = [
 
 export default function HomePage() {
   const { isLoaded, isSignedIn, signInDemo, isClerkActive } = useAppAuth();
+  const router = useRouter();
+
+  // First-time visitors see the homepage. Returning visitors (signed up
+  // once before) who are not currently signed in go straight to login.
+  useEffect(() => {
+    if (isLoaded && !isSignedIn && isReturningVisitor()) {
+      router.replace("/sign-in");
+    }
+  }, [isLoaded, isSignedIn, router]);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
@@ -87,7 +99,7 @@ export default function HomePage() {
                 Verified Crime Reporting &amp; Precinct Case Intake
               </h1>
               <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-                Citizens register complaints with email OTP sign-in. The area
+                Citizens register complaints after sign-in. The area
                 Mukhbir verifies each complaint as a witness, and the police
                 station registers the FIR and schedules your visit.
               </p>
@@ -106,13 +118,13 @@ export default function HomePage() {
                       href="/sign-in"
                       className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-gov-navy px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-gov-navy-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gov-green"
                     >
-                      Citizen Sign In (Email OTP)
+                      Citizen Sign In
                     </Link>
                     <Link
                       href="/sign-up"
                       className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-gov-navy bg-white px-5 py-2.5 text-sm font-semibold text-gov-navy transition-colors hover:bg-gov-navy-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gov-green"
                     >
-                      Citizen Sign Up (Email OTP)
+                      Citizen Sign Up
                     </Link>
                     {!isClerkActive && (
                       <button
@@ -129,9 +141,9 @@ export default function HomePage() {
               <p className="mt-4 text-sm text-slate-600">
                 Mukhbir or Police Officer? Sign in with your{" "}
                 <Link href="/staff-login" className="font-semibold text-gov-green underline hover:text-gov-green-dark">
-                  assigned official email
+                  assigned staff email
                 </Link>{" "}
-                — you will receive an OTP code like citizens.
+                — enter your password each session, like citizens.
               </p>
             </div>
 
@@ -166,7 +178,7 @@ export default function HomePage() {
             System Roles
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Citizens sign up with email OTP. Mukhbir and Police Officer
+            Citizens sign up with email OTP + password. Mukhbir and Police Officer
             accounts are assigned by the higher authority — there is no staff
             registration.
           </p>

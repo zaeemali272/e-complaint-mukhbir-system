@@ -29,6 +29,11 @@ export interface UserProfile {
   rank?: string | null;
   createdAt?: string;
   dashboardSections?: string[];
+  /** Authority-assigned staff access layered on this profile. */
+  isStaff?: boolean;
+  staffRoles?: ("Mukhbir" | "PoliceOfficer")[];
+  /** Dual lab staff account: queues cover every area. */
+  staffAllAreas?: boolean;
   authKind?: "staff" | "clerk";
   username?: string;
 }

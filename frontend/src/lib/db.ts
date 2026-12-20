@@ -9,9 +9,9 @@ import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
  *
  * Stage 2 adds: crime categories, complaints (citizen -> Mukhbir witness
  * verification -> officer FIR registration / station visit), in-app
- * notifications, and staff assignments (Mukhbir / Police Officer emails
- * assigned by the higher authority — staff sign in with email OTP like
- * everyone else and are auto-provisioned; they never self-register a role).
+ * notifications, and staff assignments (one authority-assigned email holding Mukhbir +
+ * Police Officer access for lab testing; staff sign in with email OTP and
+ * never self-register a role).
  */
 
 let sqlClient: NeonQueryFunction<false, false> | null = null;
@@ -50,49 +50,49 @@ const SEED_CATEGORIES = [
 ] as const;
 
 /**
- * Staff assignments: the higher authority assigns an official email to a
- * Mukhbir / Police Officer role + area. The employee signs in with that
- * email via Clerk OTP (or Google); on first sign-in the profile is
- * auto-provisioned from this table (see server-auth.ts). There is no staff
- * sign-up and no staff password.
+ * Staff assignments: the higher authority assigns an email in the
+ * staff_assignments table (and the account itself in Clerk). There is NO
+ * staff sign-up and no staff password: the assigned person signs in with
+ * that email via Clerk OTP (or Google) and staff access is applied
+ * automatically (see server-auth.ts).
  *
- * Seeded demo assignments use Gmail plus-aliases that deliver to one inbox
- * for testing. For a real deployment, replace these rows with official
- * government email addresses (authority inserts email + role + area).
+ * Lab setup (2026-12-20): a single assigned email,
+ * zaeemali272@gmail.com, holds BOTH Mukhbir and Police Officer access
+ * (role 'Staff', all areas) for university lab testing, since no official
+ * government emails are available. The earlier per-area plus-alias demo
+ * assignments are deactivated by migration below and never re-seeded.
+ * For a real deployment the authority would insert one row per employee
+ * with their official email, role ('Mukhbir'/'PoliceOfficer') and area.
  */
 export interface StaffAssignmentSeed {
   email: string;
-  role: "Mukhbir" | "PoliceOfficer";
-  areaId: number;
+  role: "Mukhbir" | "PoliceOfficer" | "Staff";
+  areaId: number | null;
   fullName: string;
   badgeNumber: string | null;
   rank: string | null;
 }
 
-export const STAFF_ASSIGNMENT_SEEDS: StaffAssignmentSeed[] = SEED_AREAS.flatMap(
-  ([areaId, areaName, stationName, , slug]) => [
-    {
-      email: `zaeemali272+mukhbir.${slug}@gmail.com`,
-      role: "Mukhbir" as const,
-      areaId,
-      fullName: `Mukhbir — ${areaName}`,
-      badgeNumber: null,
-      rank: null,
-    },
-    {
-      email: `zaeemali272+officer.${slug}@gmail.com`,
-      role: "PoliceOfficer" as const,
-      areaId,
-      fullName: `Police Officer — ${stationName}`,
-      badgeNumber: `OFF-${String(areaId).padStart(3, "0")}`,
-      rank: "Inspector",
-    },
-  ]
-);
+export const STAFF_ASSIGNMENT_SEEDS: StaffAssignmentSeed[] = [
+  {
+    email: "zaeemali272@gmail.com",
+    role: "Staff",
+    areaId: null, // dual Mukhbir + Police Officer, all areas (lab testing)
+    fullName: "Mukhbir & Police Officer (Lab)",
+    badgeNumber: "LAB-001",
+    rank: "Inspector",
+  },
+];
 
 async function seedStaffAssignments(
   sql: NeonQueryFunction<false, false>
 ): Promise<void> {
+  // Retire the old per-area plus-alias demo assignments (2026-12-20):
+  // staff access is now the single assigned email above.
+  await sql`
+    UPDATE staff_assignments
+    SET is_active = false, updated_at = now()
+    WHERE lower(email) LIKE 'zaeemali272+%@gmail.com' AND is_active = true`;
   for (const a of STAFF_ASSIGNMENT_SEEDS) {
     await sql`
       INSERT INTO staff_assignments
@@ -160,8 +160,8 @@ export function ensureSchema(): Promise<void> {
       CREATE TABLE IF NOT EXISTS staff_assignments (
         assignment_id SERIAL PRIMARY KEY,
         email TEXT NOT NULL UNIQUE,
-        role TEXT NOT NULL CHECK (role IN ('Mukhbir','PoliceOfficer')),
-        area_id INT NOT NULL REFERENCES areas(area_id),
+        role TEXT NOT NULL CHECK (role IN ('Mukhbir','PoliceOfficer','Staff')),
+        area_id INT REFERENCES areas(area_id),
         full_name TEXT NOT NULL,
         badge_number TEXT,
         rank TEXT,
@@ -169,6 +169,17 @@ export function ensureSchema(): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`;
+    // Migration: allow dual 'Staff' assignments (all areas, area_id NULL)
+    // on databases created before 2026-12-20.
+    await sql`
+      ALTER TABLE staff_assignments
+        DROP CONSTRAINT IF EXISTS staff_assignments_role_check`;
+    await sql`
+      ALTER TABLE staff_assignments
+        ADD CONSTRAINT staff_assignments_role_check
+        CHECK (role IN ('Mukhbir','PoliceOfficer','Staff'))`;
+    await sql`
+      ALTER TABLE staff_assignments ALTER COLUMN area_id DROP NOT NULL`;
     await sql`
       CREATE TABLE IF NOT EXISTS crime_categories (
         category_id INT PRIMARY KEY,
