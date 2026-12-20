@@ -253,12 +253,12 @@ export function MukhbirPanel({
     <div className="space-y-8">
       <section aria-labelledby="mukhbir-queue">
         <h2 id="mukhbir-queue" className="text-lg font-bold text-slate-900">
-          Verification Queue — {profile.areaName}
+          Verification Queue — {profile.staffAllAreas ? "All Areas" : profile.areaName}
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          As the area Mukhbir (witness), confirm whether each incident
-          actually happened in your area. Approved complaints proceed to{" "}
-          {profile.stationName} for FIR registration.
+          As the Mukhbir (witness), confirm whether each incident actually
+          happened. Approved complaints proceed to the police station for
+          FIR registration.
         </p>
         <div className="mt-4 space-y-4">
           {pending.length === 0 ? (
@@ -408,11 +408,12 @@ export function OfficerPanel({
     <div className="space-y-8">
       <section aria-labelledby="officer-queue">
         <h2 id="officer-queue" className="text-lg font-bold text-slate-900">
-          FIR Queue — {profile.stationName}
+          FIR Queue — {profile.staffAllAreas ? "All Areas" : profile.stationName}
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Mukhbir-verified complaints from {profile.areaName} waiting for FIR
-          registration.
+          Mukhbir-verified complaints
+          {profile.staffAllAreas ? " from all areas" : ` from ${profile.areaName}`}{" "}
+          waiting for FIR registration.
         </p>
         <div className="mt-4 space-y-4">
           {awaiting.length === 0 ? (

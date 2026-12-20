@@ -57,20 +57,27 @@ remains the lab version and can still be used locally by setting
 `NEXT_PUBLIC_API_BASE_URL`.
 
 ### Stage 2 — Online FIR flow
-- **Citizens** sign up and log in with an email OTP code (Clerk). Public
+- **Citizens** sign up with an email OTP code + password (Clerk; password
+  sign-in enabled in the Clerk dashboard), then log in with password each
+  browser session — email is remembered/prefilled, and a session from a
+  previous browser session is signed out and asked to log in again. Public
   sign-up is citizens only; onboarding always creates a Complainant profile.
-- **Mukhbir / Police Officer** accounts are assigned by the higher authority
-  by **email** (no sign-up, no staff password). The `staff_assignments`
-  table maps an assigned email to role + area; the employee signs in with
-  that email + OTP (or Google) and their profile is auto-provisioned on
-  first sign-in. Seeded demo assignments use Gmail plus-aliases
-  (`zaeemali272+mukhbir.<area>@gmail.com` /
-  `zaeemali272+officer.<area>@gmail.com` for samanabad, gulberg, model-town,
-  johar-town, garhi-shahu, iqbal-town) so OTP codes land in one inbox for
-  testing — note staff must use the email-OTP option with the exact alias,
-  since Google sign-in uses the base address. For a real deployment the
-  authority replaces these rows with official government emails.
-  `/staff-login` is now an explainer page pointing staff to email sign-in.
+- **Mukhbir / Police Officer** access is assigned by the higher authority
+  by **email** — there is **no staff sign-up** and no staff password. The
+  authority assigns the email in Clerk and in the `staff_assignments`
+  table; the employee signs in with that email + password (or Google) and staff
+  access is applied automatically, layered on their account (a citizen
+  profile on the same account keeps working). Lab setup: a **single
+  assigned email, `zaeemali272@gmail.com`, holds both Mukhbir and Police
+  Officer access for all areas** (role `Staff`), since no official
+  government emails are available for this university lab project; its
+  dashboard has Mukhbir / Officer / My Complaints tabs. For a real
+  deployment the authority would insert one row per employee with their
+  official email, single role, and area — area scoping then applies as
+  before. `/staff-login` is an explainer page pointing staff to sign-in.
+- **Returning visitors:** first visit shows the homepage; after signing
+  up/in once, later homepage visits redirect signed-out users to
+  `/sign-in` (localStorage + cookie flag).
 - **Complaint flow:** citizen registers a complaint for an area
   (`PENDING_MUKHBIR`) → that area's Mukhbir, as witness, approves
   (`VERIFIED`) or rejects (`REJECTED_BY_MUKHBIR`) with remarks → that area's
@@ -96,5 +103,6 @@ remains the lab version and can still be used locally by setting
    - No staff seed-password env vars are needed anymore
      (`MUKHBIR_SEED_PASSWORD` / `OFFICER_SEED_PASSWORD` can be removed from
      Vercel). Staff assignments live in the `staff_assignments` table.
-3. Deploy. Everyone signs in with an email OTP code; assigned staff emails
-   open their Mukhbir / Police Officer dashboard automatically.
+3. Deploy. Citizens sign in with email + password (or Google); the
+   assigned staff email opens the dual Mukhbir / Police Officer dashboard
+   automatically.

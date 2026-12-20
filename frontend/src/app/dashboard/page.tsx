@@ -22,6 +22,8 @@ import { getDemoProfile } from "@/lib/mock-data";
 import type { UserProfile } from "@/types/user";
 import type { AppNotification, Complaint } from "@/types/complaint";
 
+type DashboardTab = "mukhbir" | "officer" | "citizen";
+
 const ROLE_TITLES: Record<UserProfile["role"], string> = {
   Complainant: "Citizen Dashboard",
   Mukhbir: "Mukhbir Dashboard",
@@ -37,6 +39,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+  const [tab, setTab] = useState<DashboardTab>("mukhbir");
 
   const refreshData = useCallback(async () => {
     const [complaintResult, notificationResult] = await Promise.all([
@@ -149,12 +152,14 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-gov-navy">
-              {ROLE_TITLES[profile.role]}
+              {profile.staffAllAreas
+                ? "Mukhbir & Police Officer Dashboard"
+                : ROLE_TITLES[profile.role]}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
               {profile.fullName}
               {profile.username ? ` · ${profile.username}` : ""} ·{" "}
-              {profile.areaName}
+              {profile.staffAllAreas ? "All Areas (Lab)" : profile.areaName}
               {profile.stationName ? ` · ${profile.stationName}` : ""}
               {profile.badgeNumber ? ` · Badge ${profile.badgeNumber}` : ""}
               {profile.rank ? ` · ${profile.rank}` : ""}
@@ -202,14 +207,71 @@ export default function DashboardPage() {
         )}
 
         <div className="mt-8">
-          {profile.role === "Complainant" && (
-            <CitizenPanel profile={profile} complaints={complaints} onChanged={() => void refreshData()} />
-          )}
-          {profile.role === "Mukhbir" && (
-            <MukhbirPanel profile={profile} complaints={complaints} onChanged={() => void refreshData()} />
-          )}
-          {profile.role === "PoliceOfficer" && (
-            <OfficerPanel profile={profile} complaints={complaints} onChanged={() => void refreshData()} />
+          {profile.staffAllAreas ? (
+            <>
+              {/* Dual lab staff account: both queues, all areas. */}
+              <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Staff role">
+                {(
+                  [
+                    ["mukhbir", "Mukhbir Verification"],
+                    ["officer", "Police Officer FIR"],
+                    ...(profile.role === "Complainant"
+                      ? [["citizen", "My Complaints"] as const]
+                      : []),
+                  ] as [DashboardTab, string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === value}
+                    onClick={() => setTab(value)}
+                    className={`min-h-[44px] rounded-md px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gov-green ${
+                      tab === value
+                        ? "bg-gov-navy text-white"
+                        : "border border-gov-navy bg-white text-gov-navy hover:bg-gov-navy-soft"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {tab === "mukhbir" && (
+                <MukhbirPanel profile={profile} complaints={complaints} onChanged={() => void refreshData()} />
+              )}
+              {tab === "officer" && (
+                <OfficerPanel
+                  profile={profile}
+                  complaints={complaints.filter(
+                    (c) =>
+                      c.status !== "PENDING_MUKHBIR" &&
+                      c.status !== "REJECTED_BY_MUKHBIR"
+                  )}
+                  onChanged={() => void refreshData()}
+                />
+              )}
+              {tab === "citizen" && profile.role === "Complainant" && (
+                <CitizenPanel
+                  profile={profile}
+                  complaints={complaints.filter(
+                    (c) => c.complainantUserId === profile.userId
+                  )}
+                  onChanged={() => void refreshData()}
+                />
+              )}
+            </>
+          ) : (
+            <>
+              {profile.role === "Complainant" && (
+                <CitizenPanel profile={profile} complaints={complaints} onChanged={() => void refreshData()} />
+              )}
+              {profile.role === "Mukhbir" && (
+                <MukhbirPanel profile={profile} complaints={complaints} onChanged={() => void refreshData()} />
+              )}
+              {profile.role === "PoliceOfficer" && (
+                <OfficerPanel profile={profile} complaints={complaints} onChanged={() => void refreshData()} />
+              )}
+            </>
           )}
         </div>
       </main>

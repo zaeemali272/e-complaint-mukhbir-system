@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useSyncExternalStore } from "react";
 import { SignIn } from "@clerk/nextjs";
 import Link from "next/link";
 import { PortalHeader } from "@/components/layout/portal-header";
@@ -10,26 +10,46 @@ import {
   clerkAppearance,
 } from "@/components/auth/clerk-appearance";
 import { useAppAuth } from "@/components/auth/app-auth-provider";
+import { getLastEmail, markAuthFlowStarted } from "@/lib/browser-session";
 
 export default function SignInPage() {
-  const { isClerkActive, signInDemo } = useAppAuth();
+  const { isLoaded, isSignedIn, isClerkActive, signInDemo } = useAppAuth();
+  const lastEmail = useSyncExternalStore(
+    () => () => {},
+    () => getLastEmail(),
+    () => null
+  );
+
+  useEffect(() => {
+    // Credentials entered from here count for this browser session.
+    // Only when signed out, so opening this page with a stale session
+    // from a previous browser session still triggers re-login.
+    if (isLoaded && !isSignedIn) markAuthFlowStarted();
+  }, [isLoaded, isSignedIn]);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <PortalHeader hideAuthActions />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-12">
-        <p className="mb-4 text-center text-sm text-slate-600">Sign in with email OTP. Citizens and assigned Mukhbir / Police Officer staff use the same sign-in.</p>
+        <p className="mb-4 text-center text-sm text-slate-600">Your email is remembered — just enter your password each session. Citizens and assigned Mukhbir / Police Officer staff use the same sign-in.</p>
         {isClerkActive ? (
           <Suspense
             fallback={<AuthCardSkeleton label="Loading sign-in..." />}
           >
-            <SignIn
-              path="/sign-in"
-              routing="path"
-              signUpUrl="/sign-up"
-              fallbackRedirectUrl="/auth-check"
-              appearance={clerkAppearance}
-            />
+            {lastEmail === null ? (
+              <AuthCardSkeleton label="Loading sign-in..." />
+            ) : (
+              <SignIn
+                path="/sign-in"
+                routing="path"
+                signUpUrl="/sign-up"
+                fallbackRedirectUrl="/auth-check"
+                appearance={clerkAppearance}
+                initialValues={
+                  lastEmail ? { emailAddress: lastEmail } : undefined
+                }
+              />
+            )}
           </Suspense>
         ) : (
           <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
@@ -59,10 +79,10 @@ export default function SignInPage() {
         <p className="mt-5 max-w-md text-center text-sm text-slate-600">
           Mukhbir or Police Officer? Sign in above with your{" "}
           <Link href="/staff-login" className="font-semibold text-gov-green underline hover:text-gov-green-dark">
-            assigned official email
+            assigned staff email
           </Link>{" "}
-          — the OTP code will be sent to that email. Staff accounts are
-          issued by the higher authority and cannot be registered online.
+          — enter your password each session. Staff accounts are issued by
+          the higher authority and cannot be registered online.
         </p>
       </main>
       <PortalFooter />

@@ -5,10 +5,17 @@ import {
   ClerkProvider,
   UserButton,
   useAuth,
+  useClerk,
   useUser,
 } from "@clerk/nextjs";
 import { isClerkConfigured } from "@/lib/clerk-config";
 import { clearDemoProfile } from "@/lib/mock-data";
+import { markReturningVisitor } from "@/lib/returning-visitor";
+import {
+  isCurrentBrowserSession,
+  markBrowserSessionActive,
+  saveLastEmail,
+} from "@/lib/browser-session";
 import { useRouter } from "next/navigation";
 
 interface AppAuthState {
@@ -30,6 +37,36 @@ const DEMO_SESSION_KEY = "ecomplaint_demo_signed_in";
 function ClerkBackedAuthBridge({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn, userId, getToken } = useAuth();
   const { user } = useUser();
+  const { signOut } = useClerk();
+  const sessionCheckDone = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!isLoaded || !isSignedIn || sessionCheckDone.current) return;
+    sessionCheckDone.current = true;
+    if (isCurrentBrowserSession()) {
+      // Credentials were entered in this browser session (or it is the
+      // same session continuing): keep the session, remember the email
+      // for autofill, and mark returning-visitor for the homepage rule.
+      markBrowserSessionActive();
+      markReturningVisitor();
+      const email = user?.primaryEmailAddress?.emailAddress;
+      if (email) saveLastEmail(email);
+    } else {
+      // Clerk cookie survived a browser restart but no credentials were
+      // entered this session: ask again (email prefilled on /sign-in).
+      const email = user?.primaryEmailAddress?.emailAddress;
+      if (email) saveLastEmail(email);
+      markReturningVisitor();
+      void signOut({ redirectUrl: "/sign-in" });
+    }
+  }, [isLoaded, isSignedIn, user, signOut]);
+
+  // Keep last-used email fresh for sign-in autofill (user may load after
+  // the session check above).
+  React.useEffect(() => {
+    const email = user?.primaryEmailAddress?.emailAddress;
+    if (isLoaded && isSignedIn && email) saveLastEmail(email);
+  }, [isLoaded, isSignedIn, user]);
 
   const value: AppAuthState = {
     isLoaded,
