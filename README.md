@@ -85,7 +85,7 @@ app): email sign-up + sign-in, verify at sign-up with **email code**,
 ### 3. Run — one command for everything
 From the **repository root**:
 ```bash
-./run-local.sh          # or: npm run dev:all
+npm run dev:all         # or: bash run-local.sh
 ```
 This starts **both** together with labelled logs (`[frontend]` /
 `[backend]`), and **Ctrl+C stops both**:
