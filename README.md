@@ -48,7 +48,7 @@ npm run dev                  # http://localhost:3000
   (this is also the dev default when unset) and add your Clerk keys to use live auth.
 
 ## Deploying to Vercel (live, free)
-The live deployment runs entirely free: Next.js on Vercel, Clerk email-OTP
+The live deployment runs entirely free: Next.js on Vercel, Clerk password + email-OTP
 authentication for everyone, and Neon Postgres. Schema + seeds (areas,
 crime categories, staff email assignments) are created idempotently on
 first request (`frontend/src/lib/db.ts`).
@@ -58,14 +58,14 @@ remains the lab version and can still be used locally by setting
 
 ### Stage 2 — Online FIR flow
 - **Citizens** sign up with an email OTP code + password (Clerk; password
-  sign-in enabled in the Clerk dashboard), then log in with password each
-  browser session — email is remembered/prefilled, and a session from a
+  sign-in enabled in the Clerk dashboard), then log in with password + email OTP
+  (Clerk session reverification) each browser session — email is remembered/prefilled, and a session from a
   previous browser session is signed out and asked to log in again. Public
   sign-up is citizens only; onboarding always creates a Complainant profile.
 - **Mukhbir / Police Officer** access is assigned by the higher authority
   by **email** — there is **no staff sign-up** and no staff password. The
   authority assigns the email in Clerk and in the `staff_assignments`
-  table; the employee signs in with that email + password (or Google) and staff
+  table; the employee signs in with that email + password, then email OTP (or Google + OTP), and staff
   access is applied automatically, layered on their account (a citizen
   profile on the same account keeps working). Lab setup: a **single
   assigned email, `zaeemali272@gmail.com`, holds both Mukhbir and Police
@@ -103,6 +103,6 @@ remains the lab version and can still be used locally by setting
    - No staff seed-password env vars are needed anymore
      (`MUKHBIR_SEED_PASSWORD` / `OFFICER_SEED_PASSWORD` can be removed from
      Vercel). Staff assignments live in the `staff_assignments` table.
-3. Deploy. Citizens sign in with email + password (or Google); the
+3. Deploy. Citizens sign in with email + password, then OTP (or Google + OTP); the
    assigned staff email opens the dual Mukhbir / Police Officer dashboard
    automatically.

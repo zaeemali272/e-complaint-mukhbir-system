@@ -143,7 +143,7 @@ export default function HomePage() {
                 <Link href="/staff-login" className="font-semibold text-gov-green underline hover:text-gov-green-dark">
                   assigned staff email
                 </Link>{" "}
-                — enter your password each session, like citizens.
+                — password first, then an OTP code to that email, every session, like citizens.
               </p>
             </div>
 

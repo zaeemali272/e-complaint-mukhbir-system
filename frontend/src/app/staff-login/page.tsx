@@ -38,7 +38,7 @@ export default function StaffLoginPage() {
             <li className="flex gap-3">
               <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-gov-green" aria-hidden="true" />
               <span>
-                Enter your <strong>password</strong> — asked every browser session. Your email is remembered and prefilled.
+                Enter your <strong>password</strong>, then the <strong>OTP code</strong> sent to your email — both asked every browser session. Your email is remembered and prefilled.
               </span>
             </li>
             <li className="flex gap-3">
