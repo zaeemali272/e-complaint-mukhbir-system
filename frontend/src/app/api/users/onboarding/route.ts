@@ -5,10 +5,8 @@ import {
   getSql,
   isDatabaseConfigured,
 } from "@/lib/db";
-import { resolveClerkUserId } from "@/lib/server-auth";
+import { getAuthIdentity, resolveClerkUserId } from "@/lib/server-auth";
 import type { OnboardingPayload } from "@/types/user";
-
-const ALLOWED_ROLES = new Set(["Complainant", "Mukhbir", "PoliceOfficer"]);
 
 function badRequest(message: string) {
   return NextResponse.json({ message }, { status: 400 });
@@ -17,6 +15,12 @@ function conflict(message: string) {
   return NextResponse.json({ message }, { status: 409 });
 }
 
+/**
+ * Citizen onboarding only. Public sign-up (Clerk email OTP) is for
+ * complainants; Mukhbir and Police Officer accounts are assigned by the
+ * higher authority and log in at /staff-login — they never onboard here.
+ * Any role sent by the client is ignored; the role is forced Complainant.
+ */
 export async function POST(request: NextRequest) {
   await connection();
   if (!isDatabaseConfigured()) {
@@ -33,24 +37,26 @@ export async function POST(request: NextRequest) {
     return badRequest("Invalid JSON body.");
   }
 
-  const clerkUserId = await resolveClerkUserId(body.clerkUserId);
+  const identity = await getAuthIdentity();
+  if (identity?.kind === "staff") {
+    return NextResponse.json(
+      { message: "Staff accounts do not use citizen onboarding." },
+      { status: 403 }
+    );
+  }
+  const clerkUserId =
+    identity?.clerkUserId ?? (await resolveClerkUserId(body.clerkUserId));
   if (!clerkUserId) {
     return NextResponse.json(
       { message: "Authentication required." },
       { status: 401 }
     );
   }
-  if (!ALLOWED_ROLES.has(body.role)) {
-    return badRequest("Role must be Complainant, Mukhbir, or PoliceOfficer.");
-  }
-  if (
-    body.role === "PoliceOfficer" &&
-    (!body.badgeNumber?.trim() || !body.rank?.trim())
-  ) {
-    return badRequest("BadgeNumber and Rank are required for PoliceOfficer.");
-  }
   for (const field of ["fullName", "cnic", "phone", "email"] as const) {
     if (!body[field]?.trim()) return badRequest(`${field} is required.`);
+  }
+  if (!Number.isInteger(body.areaId)) {
+    return badRequest("areaId is required.");
   }
 
   await ensureSchema();
@@ -62,24 +68,12 @@ export async function POST(request: NextRequest) {
     return badRequest("Selected AreaId does not exist.");
   }
   const areaName = areas[0].area_name as string;
-  const defaultStation = areas[0].station_name as string;
+  const stationName = areas[0].station_name as string;
 
   const existing = await sql`
     SELECT COUNT(*)::int AS count FROM users WHERE clerk_user_id = ${clerkUserId}`;
   if (existing[0].count > 0) {
-    return conflict("This Clerk user has already completed onboarding.");
-  }
-
-  // Enforce max 10 active Mukhbirs per area (Proposal FR-03)
-  if (body.role === "Mukhbir") {
-    const mukhbirs = await sql`
-      SELECT COUNT(*)::int AS count FROM users
-      WHERE area_id = ${body.areaId} AND role = 'Mukhbir' AND is_active = true`;
-    if (mukhbirs[0].count >= 10) {
-      return conflict(
-        "This area has reached the maximum limit of 10 registered Mukhbirs."
-      );
-    }
+    return conflict("This user has already completed onboarding.");
   }
 
   try {
@@ -87,46 +81,33 @@ export async function POST(request: NextRequest) {
       INSERT INTO users (clerk_user_id, area_id, full_name, cnic, phone, email, role)
       VALUES (${clerkUserId}, ${body.areaId}, ${body.fullName.trim()},
               ${body.cnic.trim()}, ${body.phone.trim()}, ${body.email.trim()},
-              ${body.role})
+              'Complainant')
       RETURNING user_id, created_at`;
-    const userId = inserted[0].user_id as number;
-    const createdAt = inserted[0].created_at;
-
-    let officerStation: string | null = null;
-    if (body.role === "PoliceOfficer") {
-      officerStation = body.stationName?.trim() || defaultStation;
-      await sql`
-        INSERT INTO police_officers (user_id, area_id, badge_number, rank, station_name)
-        VALUES (${userId}, ${body.areaId}, ${body.badgeNumber!.trim()},
-                ${body.rank!.trim()}, ${officerStation})`;
-    }
 
     return NextResponse.json(
       {
-        userId,
+        userId: inserted[0].user_id,
         clerkUserId,
         areaId: body.areaId,
         areaName,
-        stationName: officerStation ?? defaultStation,
+        stationName,
         fullName: body.fullName.trim(),
         cnic: body.cnic.trim(),
         phone: body.phone.trim(),
         email: body.email.trim(),
-        role: body.role,
-        badgeNumber:
-          body.role === "PoliceOfficer" ? body.badgeNumber!.trim() : null,
-        rank: body.role === "PoliceOfficer" ? body.rank!.trim() : null,
-        createdAt,
-        dashboardSections: DASHBOARD_SECTIONS[body.role] ?? [],
+        role: "Complainant",
+        badgeNumber: null,
+        rank: null,
+        createdAt: inserted[0].created_at,
+        dashboardSections: DASHBOARD_SECTIONS.Complainant,
+        authKind: "clerk",
       },
       { status: 201 }
     );
   } catch (error) {
     const code = (error as { code?: string })?.code;
     if (code === "23505") {
-      return conflict(
-        "A record with this ClerkUserId or BadgeNumber already exists."
-      );
+      return conflict("A record with this user already exists.");
     }
     throw error;
   }

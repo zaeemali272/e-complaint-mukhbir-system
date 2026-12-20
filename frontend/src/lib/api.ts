@@ -5,6 +5,12 @@ import type {
   UserProfile,
 } from "@/types/user";
 import { DEMO_AREAS, getDemoProfile, saveDemoProfile } from "@/lib/mock-data";
+import type {
+  AppNotification,
+  Complaint,
+  CreateComplaintPayload,
+  CrimeCategory,
+} from "@/types/complaint";
 
 // API location:
 // - NEXT_PUBLIC_API_BASE_URL set: use that backend (e.g. the ASP.NET Core
@@ -180,14 +186,10 @@ export async function submitOnboarding(
         email: payload.email,
         areaId: payload.areaId,
         areaName: matchedArea?.areaName ?? "Assigned Area",
-        stationName:
-          payload.role === "PoliceOfficer"
-            ? payload.stationName || matchedArea?.stationName || null
-            : matchedArea?.stationName ?? null,
-        role: payload.role,
-        badgeNumber:
-          payload.role === "PoliceOfficer" ? payload.badgeNumber ?? null : null,
-        rank: payload.role === "PoliceOfficer" ? payload.rank ?? null : null,
+        stationName: matchedArea?.stationName ?? null,
+        role: "Complainant",
+        badgeNumber: null,
+        rank: null,
         createdAt: new Date().toISOString(),
       };
       saveDemoProfile(demoProfile);
@@ -201,4 +203,104 @@ export async function submitOnboarding(
       status: 0,
     };
   }
+}
+
+/** Generic same-origin API call with the app's ApiResult shape. */
+async function apiCall<T>(
+  path: string,
+  init?: RequestInit
+): Promise<ApiResult<T>> {
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      return {
+        data: null,
+        error: await extractErrorMessage(response),
+        status: response.status,
+      };
+    }
+    return {
+      data: (await response.json()) as T,
+      error: null,
+      status: response.status,
+    };
+  } catch {
+    return { data: null, error: "Unable to reach the server.", status: 0 };
+  }
+}
+
+/** Unified profile: staff cookie session or Clerk citizen session. */
+export function getMyProfile(): Promise<ApiResult<UserProfile>> {
+  return apiCall<UserProfile>("/api/users/me");
+}
+
+export function staffLogin(
+  username: string,
+  password: string
+): Promise<ApiResult<UserProfile>> {
+  return apiCall<UserProfile>("/api/staff/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function staffLogout(): Promise<ApiResult<{ ok: boolean }>> {
+  return apiCall<{ ok: boolean }>("/api/staff/logout", { method: "POST" });
+}
+
+export function getCategories(): Promise<ApiResult<CrimeCategory[]>> {
+  return apiCall<CrimeCategory[]>("/api/categories");
+}
+
+export function getComplaints(): Promise<ApiResult<Complaint[]>> {
+  return apiCall<Complaint[]>("/api/complaints");
+}
+
+export function createComplaint(
+  payload: CreateComplaintPayload
+): Promise<ApiResult<Complaint>> {
+  return apiCall<Complaint>("/api/complaints", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function mukhbirDecision(
+  complaintId: number,
+  decision: "approve" | "reject",
+  remarks: string
+): Promise<ApiResult<Complaint>> {
+  return apiCall<Complaint>(`/api/complaints/${complaintId}/mukhbir-decision`, {
+    method: "POST",
+    body: JSON.stringify({ decision, remarks }),
+  });
+}
+
+export function officerDecision(
+  complaintId: number,
+  body: {
+    action: "register_fir" | "reject" | "schedule_visit";
+    remarks?: string;
+    visitAt?: string;
+    visitInstructions?: string;
+  }
+): Promise<ApiResult<Complaint>> {
+  return apiCall<Complaint>(`/api/complaints/${complaintId}/officer-decision`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function getNotifications(): Promise<ApiResult<AppNotification[]>> {
+  return apiCall<AppNotification[]>("/api/notifications");
+}
+
+export function markNotificationsRead(): Promise<ApiResult<{ ok: boolean }>> {
+  return apiCall<{ ok: boolean }>("/api/notifications/read", {
+    method: "POST",
+  });
 }

@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { AppUserButton, useAppAuth } from "@/components/auth/app-auth-provider";
+import { staffLogout } from "@/lib/api";
+import { useRouter } from "next/navigation";
 import type { UserRole } from "@/types/user";
 
 interface PortalHeaderProps {
   role?: UserRole;
   areaName?: string;
+  /** Set when signed in with staff credentials (shows staff sign-out). */
+  staffName?: string;
 }
 
 const ROLE_BADGE_STYLES: Record<UserRole, string> = {
@@ -21,8 +25,15 @@ const ROLE_LABELS: Record<UserRole, string> = {
   PoliceOfficer: "Police Officer",
 };
 
-export function PortalHeader({ role, areaName }: PortalHeaderProps) {
+export function PortalHeader({ role, areaName, staffName }: PortalHeaderProps) {
   const { isSignedIn, isClerkActive } = useAppAuth();
+  const router = useRouter();
+
+  async function handleStaffLogout() {
+    await staffLogout();
+    router.replace("/staff-login");
+    router.refresh();
+  }
 
   return (
     <header className="border-b border-slate-200 bg-white">
@@ -68,7 +79,20 @@ export function PortalHeader({ role, areaName }: PortalHeaderProps) {
             </span>
           )}
 
-          {isSignedIn ? (
+          {staffName ? (
+            <div className="flex items-center gap-3">
+              <span className="hidden sm:inline text-sm font-medium text-slate-700">
+                {staffName}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleStaffLogout()}
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+              >
+                Sign Out
+              </button>
+            </div>
+          ) : isSignedIn ? (
             <AppUserButton />
           ) : (
             <div className="flex items-center gap-2">

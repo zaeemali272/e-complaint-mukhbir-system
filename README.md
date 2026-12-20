@@ -49,13 +49,36 @@ npm run dev                  # http://localhost:3000
 
 ## Deploying to Vercel (live, free)
 The live deployment runs entirely free: Next.js on Vercel, Clerk email-OTP
-authentication, and Neon Postgres. The frontend's built-in API routes
-(`frontend/src/app/api/areas`, `users/me`, `users/onboarding`) mirror the
-ASP.NET Core endpoints and rules (role validation, max 10 Mukhbirs per area,
-officer badge/rank) against Postgres; schema + area seed are created
-idempotently on first request (`frontend/src/lib/db.ts`). The ASP.NET Core +
-SQL Server implementation in `backend/` + `database/` remains the lab version
-and can still be used locally by setting `NEXT_PUBLIC_API_BASE_URL`.
+authentication for citizens, assigned username/password credentials for
+staff, and Neon Postgres. Schema + seeds (areas, crime categories, staff
+accounts) are created idempotently on first request (`frontend/src/lib/db.ts`).
+The ASP.NET Core + SQL Server implementation in `backend/` + `database/`
+remains the lab version and can still be used locally by setting
+`NEXT_PUBLIC_API_BASE_URL`.
+
+### Stage 2 — Online FIR flow
+- **Citizens** sign up and log in with an email OTP code (Clerk). Public
+  sign-up is citizens only; onboarding always creates a Complainant profile.
+- **Mukhbir / Police Officer** accounts are assigned by the higher authority
+  (no sign-up). One account per area is seeded from env passwords:
+  `mukhbir.<area>` / `officer.<area>` for samanabad, gulberg, model-town,
+  johar-town, garhi-shahu, iqbal-town. Staff sign in at `/staff-login`
+  (scrypt-hashed passwords, signed httpOnly session cookie).
+- **Complaint flow:** citizen registers a complaint for an area
+  (`PENDING_MUKHBIR`) → that area's Mukhbir, as witness, approves
+  (`VERIFIED`) or rejects (`REJECTED_BY_MUKHBIR`) with remarks → that area's
+  Police Officer registers the FIR (`FIR_REGISTERED`, number
+  `FIR-<areaId>-<year>-<id>`), rejects (`REJECTED_BY_OFFICER`), and schedules
+  the station visit (`VISIT_SCHEDULED`). Citizens track status, remarks, FIR
+  number, and visit schedule; in-app notifications fire at each step.
+  Area scoping is enforced server-side on every read and action.
+- New API routes: `POST /api/staff/login`, `POST /api/staff/logout`,
+  `GET /api/categories`, `GET|POST /api/complaints`,
+  `GET /api/complaints/[id]`,
+  `POST /api/complaints/[id]/mukhbir-decision`,
+  `POST /api/complaints/[id]/officer-decision`,
+  `GET /api/notifications`, `POST /api/notifications/read`.
+  (The ASP.NET lab API does not implement these Stage 2 endpoints yet.)
 
 1. Import this repository in Vercel and set **Root Directory** to `frontend`.
 2. Environment variables (see `frontend/.env.example`):
@@ -64,5 +87,9 @@ and can still be used locally by setting `NEXT_PUBLIC_API_BASE_URL`.
    - `DATABASE_URL` — Neon Postgres connection string.
    - `NEXT_PUBLIC_ENABLE_DEMO_MODE=false` — real mode, no mock fallback.
    - `NEXT_PUBLIC_API_BASE_URL` — leave unset on Vercel (built-in API routes).
-3. Deploy. Sign-in asks for an email OTP code, onboarding writes to Postgres,
-   and the dashboard reads the real profile.
+   - `MUKHBIR_SEED_PASSWORD` / `OFFICER_SEED_PASSWORD` — seed passwords for
+     the assigned staff accounts (required for staff login; see
+     `frontend/.env.example` for the username list).
+   - `STAFF_SESSION_SECRET` — optional; derived from `DATABASE_URL` if unset.
+3. Deploy. Citizens sign in with an email OTP code; staff sign in at
+   `/staff-login` with their assigned username and password.

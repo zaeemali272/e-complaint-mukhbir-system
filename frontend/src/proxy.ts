@@ -16,6 +16,17 @@ const clerkHandler = clerkMiddleware(async (auth, req) => {
 });
 
 export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  // Staff (Mukhbir / Police Officer) use an assigned username + password
+  // session cookie instead of Clerk. Presence of the cookie lets the page
+  // load; the cookie signature and profile are verified server-side by
+  // /api/users/me and every API route.
+  const hasStaffSession = Boolean(req.cookies.get("staff_session")?.value);
+  if (hasStaffSession && isProtectedRoute(req)) {
+    if (req.nextUrl.pathname.startsWith("/onboarding")) {
+      return NextResponse.redirect(new URL("/dashboard", req.url));
+    }
+    return NextResponse.next();
+  }
   if (!isClerkConfigured()) {
     return NextResponse.next();
   }
