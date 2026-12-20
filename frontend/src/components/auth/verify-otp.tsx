@@ -9,6 +9,7 @@ import {
   AuthField,
   AuthSubmit,
   clerkErrorMessage,
+  withAuthTimeout,
 } from "@/components/auth/auth-ui";
 import { isOtpVerified, markOtpVerified } from "@/lib/otp-gate";
 
@@ -39,9 +40,9 @@ export function VerifyOtp() {
     setBusy(true);
     setError(null);
     try {
-      const verification = await session.startVerification({
+      const verification = await withAuthTimeout(session.startVerification({
         level: "first_factor",
-      });
+      }));
       if (verification.status === "complete") {
         markOtpVerified(session.id);
         router.replace("/auth-check");
@@ -56,13 +57,13 @@ export function VerifyOtp() {
         );
         return;
       }
-      await session.prepareFirstFactorVerification({
+      await withAuthTimeout(session.prepareFirstFactorVerification({
         strategy: "email_code",
         emailAddressId:
           "emailAddressId" in emailFactor
             ? emailFactor.emailAddressId
             : emailAddressId,
-      });
+      }));
       setSent(true);
     } catch (err) {
       setError(clerkErrorMessage(err));
@@ -97,10 +98,10 @@ export function VerifyOtp() {
     setBusy(true);
     setError(null);
     try {
-      const result = await session.attemptFirstFactorVerification({
+      const result = await withAuthTimeout(session.attemptFirstFactorVerification({
         strategy: "email_code",
         code: code.trim(),
-      });
+      }));
       if (result.status === "complete") {
         markOtpVerified(session.id);
         router.replace("/auth-check");

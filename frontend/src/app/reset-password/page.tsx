@@ -12,6 +12,7 @@ import {
   AuthField,
   AuthSubmit,
   clerkErrorMessage,
+  withAuthTimeout,
 } from "@/components/auth/auth-ui";
 import { getLastEmail } from "@/lib/browser-session";
 import { useAppAuth } from "@/components/auth/app-auth-provider";
@@ -23,7 +24,7 @@ import { AuthCardSkeleton } from "@/components/auth/clerk-appearance";
  * normally: password first, then OTP.
  */
 function ResetPasswordForm() {
-  const { signIn, fetchStatus } = useSignIn();
+  const { signIn } = useSignIn();
   const router = useRouter();
   const [code, setCode] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -31,7 +32,7 @@ function ResetPasswordForm() {
   const [done, setDone] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
-  const busy = submitting || fetchStatus === "fetching";
+  const busy = submitting;
   const email = getLastEmail();
 
   async function onSubmit(e: React.FormEvent) {
@@ -44,13 +45,13 @@ function ResetPasswordForm() {
     setSubmitting(true);
     try {
       const { error: verifyError } =
-        await signIn.resetPasswordEmailCode.verifyCode({ code: code.trim() });
+        await withAuthTimeout(signIn.resetPasswordEmailCode.verifyCode({ code: code.trim() }));
       if (verifyError) { setError(clerkErrorMessage(verifyError)); return; }
       const { error: submitError } =
-        await signIn.resetPasswordEmailCode.submitPassword({
+        await withAuthTimeout(signIn.resetPasswordEmailCode.submitPassword({
           password,
           signOutOfOtherSessions: true,
-        });
+        }));
       if (submitError) { setError(clerkErrorMessage(submitError)); return; }
       setDone(true);
     } catch (err) { setError(clerkErrorMessage(err)); }
@@ -60,7 +61,7 @@ function ResetPasswordForm() {
   async function onResend() {
     setError(null); setNotice(null); setSubmitting(true);
     try {
-      const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
+      const { error: sendError } = await withAuthTimeout(signIn.resetPasswordEmailCode.sendCode());
       if (sendError) setError(clerkErrorMessage(sendError));
       else setNotice("A new code was sent to your email.");
     } catch (err) { setError(clerkErrorMessage(err)); }

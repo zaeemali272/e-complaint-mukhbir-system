@@ -11,6 +11,8 @@ import {
   AuthSubmit,
   GoogleButton,
   clerkErrorMessage,
+  withAuthTimeout,
+  CaptchaSlot,
 } from "@/components/auth/auth-ui";
 import { getLastEmail, saveLastEmail } from "@/lib/browser-session";
 import { markOtpVerified } from "@/lib/otp-gate";
@@ -24,7 +26,7 @@ import { markOtpVerified } from "@/lib/otp-gate";
  * counts as the OTP step.
  */
 export function CustomSignIn() {
-  const { signIn, errors, fetchStatus } = useSignIn();
+  const { signIn, errors } = useSignIn();
   const router = useRouter();
   const [emailInput, setEmailInput] = React.useState<string | null>(null);
   const lastEmail = React.useSyncExternalStore(
@@ -40,7 +42,8 @@ export function CustomSignIn() {
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
-  const busy = submitting || fetchStatus === "fetching";
+  const busy = submitting; // not fetchStatus: can wedge after failed protect check
+  const [captchaKey, setCaptchaKey] = React.useState(0);
 
   async function finish(otpAlreadyDone: boolean) {
     let finalizeError;
@@ -67,6 +70,7 @@ export function CustomSignIn() {
       password,
     });
     if (pwError) {
+      setCaptchaKey((k) => k + 1);
       setError(clerkErrorMessage(pwError));
       return;
     }
@@ -162,19 +166,19 @@ export function CustomSignIn() {
 
   const wrap = (fn: (e: React.FormEvent) => Promise<void>) => async (e: React.FormEvent) => {
     setSubmitting(true);
-    try { await fn(e); } catch (err) { setError(clerkErrorMessage(err)); }
+    try { await withAuthTimeout(fn(e), 25000); } catch (err) { setCaptchaKey((k) => k + 1); setError(clerkErrorMessage(err)); }
     finally { setSubmitting(false); }
   };
   const onPasswordSubmit = wrap(onPasswordSubmitInner);
   const onOtpSubmit = wrap(onOtpSubmitInner);
   const onResend = async () => { setSubmitting(true); setNotice(null);
-    try { if (await onResendInner()) setNotice("A new code was sent to your email."); }
+    try { if (await withAuthTimeout(onResendInner())) setNotice("A new code was sent to your email."); }
     catch (err) { setError(clerkErrorMessage(err)); } finally { setSubmitting(false); } };
   const onGoogle = async () => { setSubmitting(true);
-    try { await onGoogleInner(); } catch (err) { setError(clerkErrorMessage(err)); }
+    try { await withAuthTimeout(onGoogleInner(), 25000); } catch (err) { setError(clerkErrorMessage(err)); }
     finally { setSubmitting(false); } };
   const onForgotPassword = async () => { setSubmitting(true);
-    try { await onForgotPasswordInner(); } catch (err) { setError(clerkErrorMessage(err)); }
+    try { await withAuthTimeout(onForgotPasswordInner(), 25000); } catch (err) { setError(clerkErrorMessage(err)); }
     finally { setSubmitting(false); } };
 
   if (step === "otp") {
@@ -248,7 +252,7 @@ export function CustomSignIn() {
           error={errors.fields.password?.message}
           required
         />
-        <div id="clerk-captcha" />
+        <CaptchaSlot remountKey={captchaKey} />
         <AuthSubmit busy={busy}>Continue</AuthSubmit>
       </form>
       <button
