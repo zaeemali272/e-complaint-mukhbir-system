@@ -34,6 +34,54 @@ Normalized relational schema (`EComplaintMukhbirDb`) comprising 10 tables:
    dotnet run --project backend\EComplaint.Api\EComplaint.Api.csproj   ```
    The API listens on `http://localhost:5068` (see `Properties/launchSettings.json`).
    Check it with `GET /health`, `GET /api/areas`, `GET /api/users/me`, `POST /api/users/onboarding`.
+   Then run `database/stage2_migration.sql` once for the Stage 2 flow
+   (additive: original 10 tables kept, new columns + `StaffAssignments` +
+   `Notifications` tables, seeded areas/categories/demo staff assignment).
+   Connection string example in `appsettings.Development.json`:
+   ```json
+   {
+     "ConnectionStrings": {
+       "DefaultConnection": "Server=localhost;Database=EComplaintMukhbirDb;Trusted_Connection=True;TrustServerCertificate=True"
+     },
+     "Admin": { "ApiKey": "choose-a-local-admin-key" }
+   }
+   ```
+
+### C# backend — Stage 2 endpoints (parity with live API)
+Caller identity headers: `X-Clerk-User-Id` (profile) and optional
+`X-User-Email` (staff-assignment lookup). Admin endpoints need `X-Admin-Key`.
+- `GET /api/categories`
+- `POST /api/complaints` — citizen files; precinct is locked to the citizen
+  profile area (any area in the body is ignored)
+- `GET /api/complaints` (own) · `?queue=mukhbir` · `?queue=officer`
+- `GET /api/complaints/{id}`
+- `POST /api/complaints/{id}/mukhbir-decision` — `{decision: approve|reject, remarks}`
+- `POST /api/complaints/{id}/officer-decision` —
+  `{decision: register_fir|reject|schedule_visit, remarks, visitAt, visitInstructions}`
+  (FIR number `FIR-<areaId>-<year>-<complaintId>`)
+- `GET /api/notifications` · `POST /api/notifications/read`
+- `GET|POST /api/admin/staff-assignments`, `DELETE /api/admin/staff-assignments/{id}`
+  — higher authority assigns email + role (Mukhbir/PoliceOfficer/Staff) +
+  precinct; password/OTP stay with Clerk, nothing secret is stored here.
+Statuses match live exactly: `PENDING_MUKHBIR → VERIFIED / REJECTED_BY_MUKHBIR
+→ FIR_REGISTERED / REJECTED_BY_OFFICER / VISIT_SCHEDULED`.
+
+### OOP structure (for viva)
+- **Inheritance + polymorphism:** abstract `DomainUser` → `ComplainantUser`,
+  `MukhbirUser`, `PoliceOfficerUser`, `AdminUser`; each overrides
+  `RoleName` and `GetDashboardSections()`.
+- **Encapsulation:** `Complaint` status has a private setter and only changes
+  through `ApproveByMukhbir`, `RejectByMukhbir`, `RegisterFir`,
+  `RejectByOfficer`, `ScheduleVisit`, each guarding its legal starting state.
+- **Abstraction:** `IComplaintRepository` / `IComplaintService` interfaces;
+  controllers depend on the interface, ADO.NET SQL lives in the repository,
+  business rules (precinct lock, area scoping, notifications) in the service.
+- **Enums:** `ComplaintStatus` with `ToDbValue()`/`Parse()` mapping to the
+  database/live status strings.
+- Original Stage 1 code (`Stage1Models.cs`, Areas/Users controllers,
+  `DatabaseConnectionFactory`, `schema.sql`) is preserved unchanged; Stage 2
+  is additive files (`ComplaintModels.cs`, `ComplaintRepository.cs`,
+  `ComplaintService.cs`, complaint/stage-2 controllers, `stage2_migration.sql`).
 
 ## Local Setup & Running the Frontend
 ```bash
@@ -91,7 +139,7 @@ remains the lab version and can still be used locally by setting
   `POST /api/complaints/[id]/mukhbir-decision`,
   `POST /api/complaints/[id]/officer-decision`,
   `GET /api/notifications`, `POST /api/notifications/read`.
-  (The ASP.NET lab API does not implement these Stage 2 endpoints yet.)
+  (The ASP.NET lab API mirrors these Stage 2 endpoints — see C# backend section above.)
 
 1. Import this repository in Vercel and set **Root Directory** to `frontend`.
 2. Environment variables (see `frontend/.env.example`):
