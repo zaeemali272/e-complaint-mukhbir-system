@@ -95,6 +95,93 @@ npm run dev                  # http://localhost:3000
 - With the backend running, set `NEXT_PUBLIC_API_BASE_URL=http://localhost:5068`
   (this is also the dev default when unset) and add your Clerk keys to use live auth.
 
+## Local presentation run (clone → localhost:3000)
+
+This is the semester-presentation setup: clone the repo, run the whole
+environment locally, and demo the workflow in front of the class.
+Clerk (Development instance) works on localhost — password + email OTP
+are real, OTP emails really arrive. No deployment needed.
+
+### 1. Clone and install
+```bash
+git clone https://github.com/zaeemali272/e-complaint-mukhbir-system.git
+cd e-complaint-mukhbir-system/frontend
+npm install
+```
+
+### 2. Environment — `frontend/.env.local`
+```bash
+cp .env.example .env.local
+```
+Fill in `.env.local`:
+- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` — Clerk dashboard → API Keys (Development instance)
+- `CLERK_SECRET_KEY` — same page, server-only; also required by `/admin`
+  to create staff Clerk accounts. Never commit it or share it on screen.
+- `DATABASE_URL` — Neon Postgres pooled connection string (free tier), or a
+  local Postgres URL. Schema + seeds (6 precincts, categories, dual lab
+  staff assignment) are created automatically on first request.
+- `NEXT_PUBLIC_ENABLE_DEMO_MODE=false`
+- `ADMIN_PASSWORD` — choose a strong password for the `/admin` page
+  (no default; unset = admin page locked with setup instructions).
+- Leave `NEXT_PUBLIC_API_BASE_URL` unset to use the built-in Next.js API
+  routes (the live backend). Set it only for the ASP.NET lab API.
+
+Clerk dashboard settings the flow depends on (already set on the project
+app): email sign-up + sign-in, verify at sign-up with **email code**,
+**password required at sign-up** (minimum 15 characters), Google enabled.
+
+### 3. Run — one command for everything
+From the **repository root**:
+```bash
+npm run dev:all         # or: bash run-local.sh
+```
+This starts **both** together with labelled logs (`[frontend]` /
+`[backend]`), and **Ctrl+C stops both**:
+- Frontend (Next.js): http://localhost:3000 (admin: `/admin`)
+- C# backend (ASP.NET Core lab API): http://localhost:5068 (`/health`)
+
+If `dotnet` or SQL Server is missing, the script says so clearly and the
+frontend still starts alone — the full demo works via the built-in Next.js
+API routes + Neon Postgres. The C# backend additionally needs SQL Server
+with `EComplaintMukhbirDb` (`database/schema.sql`) and its connection
+string in `backend/EComplaint.Api/appsettings.Development.json`.
+
+Frontend alone also still works:
+```bash
+cd frontend
+npm run dev        # http://localhost:3000
+```
+First visit shows the homepage; after signing up/in once, later visits open
+the login page first. The site is also an installable PWA.
+
+### 4. Presentation demo script
+1. **Citizen sign-up** — `/sign-up`: email + password (15+ characters),
+   then the OTP code sent to that email. Onboarding: name, CNIC, phone,
+   and precinct (chosen once; complaints always file in that precinct —
+   it cannot be changed on the complaint form or via the API).
+2. **File complaint** — dashboard → My Complaints → Register a Complaint
+   (category, title, description, location, date/time). Status:
+   `PENDING_MUKHBIR`.
+3. **Admin assigns staff** — open `/admin`, enter `ADMIN_PASSWORD`,
+   assign a Mukhbir (email, password 15+, name, precinct) and a Police
+   Officer (plus badge number + rank). This creates their Clerk accounts
+   and role/precinct assignments; there is no staff sign-up. The
+   assignments list shows everyone; Deactivate removes queue access.
+   (Shortcut for demo: the seeded dual lab account
+   `zaeemali272@gmail.com` already holds both roles for all areas.)
+4. **Mukhbir verifies** — sign out, sign in as the Mukhbir (assigned
+   password, then email OTP). Only their precinct queue is visible.
+   Approve with remarks → `VERIFIED`.
+5. **Officer registers FIR** — sign in as the Police Officer (password +
+   OTP), open the verified complaint, register FIR (number
+   `FIR-<areaId>-<year>-<id>`) and/or schedule the station visit.
+6. **Citizen tracks** — sign back in as the citizen: FIR number, status
+   timeline, remarks, visit schedule, and notifications are visible.
+
+Every sign-in asks password first, then a fresh email OTP, every browser
+session; the email is remembered and prefilled. Wrong/short/breached
+passwords and wrong OTP codes show visible errors (mistake demo).
+
 ## Deploying to Vercel (live, free)
 The live deployment runs entirely free: Next.js on Vercel, Clerk password + email-OTP
 authentication for everyone, and Neon Postgres. Schema + seeds (areas,
@@ -111,9 +198,10 @@ remains the lab version and can still be used locally by setting
   previous browser session is signed out and asked to log in again. Public
   sign-up is citizens only; onboarding always creates a Complainant profile.
 - **Mukhbir / Police Officer** access is assigned by the higher authority
-  by **email** — there is **no staff sign-up** and no staff password. The
-  authority assigns the email in Clerk and in the `staff_assignments`
-  table; the employee signs in with that email + password, then email OTP (or Google + OTP), and staff
+  from the **`/admin` page** (protected by `ADMIN_PASSWORD`) — there is
+  **no staff sign-up**. The authority assigns email, password, role and
+  precinct there; it creates the Clerk account and the `staff_assignments`
+  row; the employee signs in with that email + password, then email OTP (or Google + OTP), and staff
   access is applied automatically, layered on their account (a citizen
   profile on the same account keeps working). Lab setup: a **single
   assigned email, `zaeemali272@gmail.com`, holds both Mukhbir and Police

@@ -1,0 +1,1 @@
+{"description":"E-Complaint & Mukhbir System — root scripts for local presentation run","name":"e-complaint-mukhbir-system","private":true,"scripts":{"dev":"bash run-local.sh","dev:all":"bash run-local.sh"}}
