@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext } from "react";
+import React, { Suspense, createContext, useContext } from "react";
 import {
   ClerkProvider,
   UserButton,
@@ -36,9 +36,7 @@ const AppAuthContext = createContext<AppAuthState | null>(null);
 const DEMO_SESSION_KEY = "ecomplaint_demo_signed_in";
 
 function ClerkBackedAuthBridge({ children }: { children: React.ReactNode }) {
-  const { isLoaded, isSignedIn, userId, sessionId, getToken } = useAuth();
-  const pathname = usePathname();
-  const router = useRouter();
+  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
   const { user } = useUser();
   const { signOut } = useClerk();
   const sessionCheckDone = React.useRef(false);
@@ -63,20 +61,6 @@ function ClerkBackedAuthBridge({ children }: { children: React.ReactNode }) {
       void signOut({ redirectUrl: "/sign-in" });
     }
   }, [isLoaded, isSignedIn, user, signOut]);
-
-  // Password + OTP gate: a session that has not completed the email
-  // OTP step this browser session cannot open protected pages.
-  React.useEffect(() => {
-    if (!isLoaded || !isSignedIn || !sessionId) return;
-    if (!isCurrentBrowserSession()) return; // sign-out path above handles it
-    const protectedPath =
-      pathname.startsWith("/dashboard") ||
-      pathname.startsWith("/onboarding") ||
-      pathname.startsWith("/auth-check");
-    if (protectedPath && !isOtpVerified(sessionId)) {
-      router.replace("/verify-otp");
-    }
-  }, [isLoaded, isSignedIn, sessionId, pathname, router]);
 
   // Keep last-used email fresh for sign-in autofill (user may load after
   // the session check above).
@@ -104,8 +88,39 @@ function ClerkBackedAuthBridge({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AppAuthContext.Provider value={value}>{children}</AppAuthContext.Provider>
+    <AppAuthContext.Provider value={value}>
+      {/* usePathname() is runtime URL data: under cacheComponents it must
+          sit inside <Suspense> or it blocks prerendering of every route
+          (e.g. /sign-up on Vercel). The gate renders nothing, so a null
+          fallback keeps the static shell fully prerenderable. */}
+      <Suspense fallback={null}>
+        <OtpGateRedirect />
+      </Suspense>
+      {children}
+    </AppAuthContext.Provider>
   );
+}
+
+// Password + OTP gate: a session that has not completed the email OTP
+// step this browser session cannot open protected pages.
+function OtpGateRedirect() {
+  const { isLoaded, isSignedIn, sessionId } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
+
+  React.useEffect(() => {
+    if (!isLoaded || !isSignedIn || !sessionId) return;
+    if (!isCurrentBrowserSession()) return; // sign-out path in bridge handles it
+    const protectedPath =
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/onboarding") ||
+      pathname.startsWith("/auth-check");
+    if (protectedPath && !isOtpVerified(sessionId)) {
+      router.replace("/verify-otp");
+    }
+  }, [isLoaded, isSignedIn, sessionId, pathname, router]);
+
+  return null;
 }
 
 function subscribeDemoStorage(callback: () => void) {
