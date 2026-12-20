@@ -51,6 +51,8 @@ export function CustomSignUp() {
   const [captchaKey, setCaptchaKey] = React.useState(0);
   const refreshCaptcha = () => setCaptchaKey((k) => k + 1);
   const resumedRef = React.useRef(false);
+  const passwordLoopRef = React.useRef(0);
+  const recreateTriedRef = React.useRef(false);
   const pendingEmail = email.trim() || signUp.emailAddress || "";
 
   /** Escape a half-finished registration: abandon the Clerk sign-up
@@ -69,6 +71,8 @@ export function CustomSignUp() {
     clearOtpVerified();
     markAuthFlowStarted();
     resumedRef.current = false;
+    passwordLoopRef.current = 0;
+    recreateTriedRef.current = false;
     setEmail(""); setPassword(""); setCode("");
     setFirstName(""); setLastName(""); setLegalAccepted(false);
     setStep("form");
@@ -112,10 +116,13 @@ export function CustomSignUp() {
       setStep("form");
       return true;
     }
-    if (
-      signUp.missingFields?.includes("password") ||
-      (signUp.status === "missing_requirements" && !signUp.hasPassword)
-    ) {
+    // Only Clerk explicitly listing "password" as missing routes back to
+    // the password step. The old fallback (missing_requirements &&
+    // !hasPassword) looped forever: after update({password}) succeeds,
+    // status stays missing_requirements while email is unverified and
+    // hasPassword can still read false, so advance() returned to
+    // Set-your-password before ever reaching the OTP branch below.
+    if (signUp.missingFields?.includes("password")) {
       setStep("missing-password");
       return true;
     }
@@ -134,6 +141,13 @@ export function CustomSignUp() {
         return true;
       }
       setStep("otp");
+      return true;
+    }
+    if (signUp.status === "missing_requirements") {
+      // Nothing actionable listed: surface state instead of looping.
+      setError(
+        `Registration is incomplete (status: ${signUp.status}, missing: ${signUp.missingFields?.join(", ") || "none"}, unverified: ${signUp.unverifiedFields?.join(", ") || "none"}). Use Start over below to register again.`
+      );
       return true;
     }
     return false;
@@ -198,12 +212,38 @@ export function CustomSignUp() {
         setError(clerkErrorMessage(updateError));
         return;
       }
-      if (signUp.missingFields?.includes("password") && !signUp.hasPassword) {
-        setError("Password was not accepted. Use at least 15 characters and try again.");
-        return;
+      // Snapshot may lag the update; give Clerk state a moment to settle
+      // before deciding password is still missing.
+      for (let i = 0; i < 10 && signUp.missingFields?.includes("password") && !signUp.hasPassword; i++) {
+        await new Promise((r) => setTimeout(r, 200));
       }
+      if (signUp.missingFields?.includes("password") && !signUp.hasPassword) {
+        // Update did not take (stale attempt/captcha): recreate the
+        // attempt once with email + password, then advance from there.
+        if (!recreateTriedRef.current && pendingEmail) {
+          recreateTriedRef.current = true;
+          const { error: createError } = await withAuthTimeout(
+            signUp.create({ emailAddress: pendingEmail, password })
+          );
+          if (createError) {
+            refreshCaptcha();
+            setError(clerkErrorMessage(createError));
+            return;
+          }
+        } else {
+          passwordLoopRef.current += 1;
+          refreshCaptcha();
+          setError(
+            `Password still not accepted by Clerk (status: ${signUp.status}, missing: ${signUp.missingFields?.join(", ") || "none"}). Please use Start over below and register again.`
+          );
+          return;
+        }
+      }
+      passwordLoopRef.current = 0;
       if (!(await advance())) {
-        setError("Registration could not continue. Please try again.");
+        setError(
+          `Registration could not continue (status: ${signUp.status}, missing: ${signUp.missingFields?.join(", ") || "none"}, unverified: ${signUp.unverifiedFields?.join(", ") || "none"}). Please use Start over below.`
+        );
       }
     } catch (err) {
       refreshCaptcha();
