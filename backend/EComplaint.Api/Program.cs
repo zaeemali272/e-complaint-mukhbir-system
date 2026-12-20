@@ -1,10 +1,14 @@
 using EComplaint.Api.Repositories;
+using EComplaint.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllers();
 builder.Services.AddSingleton<DatabaseConnectionFactory>();
+// Stage 2 online FIR flow (additive)
+builder.Services.AddScoped<IComplaintRepository, ComplaintRepository>();
+builder.Services.AddScoped<IComplaintService, ComplaintService>();
 // Allowed frontend origins: localhost for dev plus anything configured in
 // Cors:AllowedOrigins (appsettings / environment), e.g. the Vercel domain:
 //   Cors__AllowedOrigins__0=https://e-complaint-mukhbir-system.vercel.app
