@@ -4,6 +4,11 @@ import { Suspense } from "react";
 import { SignUp } from "@clerk/nextjs";
 import Link from "next/link";
 import { PortalHeader } from "@/components/layout/portal-header";
+import { PortalFooter } from "@/components/layout/portal-footer";
+import {
+  AuthCardSkeleton,
+  clerkAppearance,
+} from "@/components/auth/clerk-appearance";
 import { useAppAuth } from "@/components/auth/app-auth-provider";
 
 export default function SignUpPage() {
@@ -11,20 +16,19 @@ export default function SignUpPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
-      <PortalHeader />
+      <PortalHeader hideAuthActions />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-12">
         <p className="mb-4 text-center text-sm text-slate-600">Citizen registration with email OTP. Mukhbir and Police Officer accounts are issued by the higher authority.</p>
         {isClerkActive ? (
           <Suspense
-            fallback={
-              <div className="text-sm text-slate-600">Loading sign-up...</div>
-            }
+            fallback={<AuthCardSkeleton label="Loading sign-up..." />}
           >
             <SignUp
               path="/sign-up"
               routing="path"
               signInUrl="/sign-in"
-              fallbackRedirectUrl="/onboarding"
+              fallbackRedirectUrl="/auth-check"
+              appearance={clerkAppearance}
             />
           </Suspense>
         ) : (
@@ -41,7 +45,7 @@ export default function SignUpPage() {
             <button
               type="button"
               onClick={signInDemo}
-              className="mt-6 flex min-h-[44px] w-full items-center justify-center rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+              className="mt-6 flex min-h-[44px] w-full items-center justify-center rounded-lg bg-gov-green px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-gov-green-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gov-green"
             >
               Start Demo Registration
             </button>
@@ -52,13 +56,16 @@ export default function SignUpPage() {
             </p>
           </div>
         )}
-        <p className="mt-5 text-center text-sm text-slate-500">
-          Mukhbir or Police Officer?{" "}
-          <Link href="/staff-login" className="font-medium text-teal-800 underline hover:text-teal-900">
-            Staff login with assigned credentials
-          </Link>
+        <p className="mt-5 max-w-md text-center text-sm text-slate-600">
+          Mukhbir or Police Officer? Sign in above with your{" "}
+          <Link href="/staff-login" className="font-semibold text-gov-green underline hover:text-gov-green-dark">
+            assigned official email
+          </Link>{" "}
+          — the OTP code will be sent to that email. Staff accounts are
+          issued by the higher authority and cannot be registered online.
         </p>
       </main>
+      <PortalFooter />
     </div>
   );
 }

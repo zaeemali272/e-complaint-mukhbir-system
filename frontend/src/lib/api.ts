@@ -233,24 +233,12 @@ async function apiCall<T>(
   }
 }
 
-/** Unified profile: staff cookie session or Clerk citizen session. */
+/** Unified profile: Clerk session (citizen or assigned staff email). */
 export function getMyProfile(): Promise<ApiResult<UserProfile>> {
   return apiCall<UserProfile>("/api/users/me");
 }
 
-export function staffLogin(
-  username: string,
-  password: string
-): Promise<ApiResult<UserProfile>> {
-  return apiCall<UserProfile>("/api/staff/login", {
-    method: "POST",
-    body: JSON.stringify({ username, password }),
-  });
-}
 
-export function staffLogout(): Promise<ApiResult<{ ok: boolean }>> {
-  return apiCall<{ ok: boolean }>("/api/staff/logout", { method: "POST" });
-}
 
 export function getCategories(): Promise<ApiResult<CrimeCategory[]>> {
   return apiCall<CrimeCategory[]>("/api/categories");

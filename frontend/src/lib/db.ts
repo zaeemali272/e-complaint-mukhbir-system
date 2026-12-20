@@ -1,5 +1,4 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
-import { hashPassword, verifyPassword } from "@/lib/staff-auth";
 
 /**
  * Live database access (Neon Postgres, free tier) for the deployed app.
@@ -10,8 +9,9 @@ import { hashPassword, verifyPassword } from "@/lib/staff-auth";
  *
  * Stage 2 adds: crime categories, complaints (citizen -> Mukhbir witness
  * verification -> officer FIR registration / station visit), in-app
- * notifications, and seeded staff credentials (Mukhbir / Police Officer
- * accounts assigned by the higher authority — staff never sign up).
+ * notifications, and staff assignments (Mukhbir / Police Officer emails
+ * assigned by the higher authority — staff sign in with email OTP like
+ * everyone else and are auto-provisioned; they never self-register a role).
  */
 
 let sqlClient: NeonQueryFunction<false, false> | null = null;
@@ -50,82 +50,63 @@ const SEED_CATEGORIES = [
 ] as const;
 
 /**
- * Seed one Mukhbir + one Police Officer account per area from env passwords.
- * Usernames: mukhbir.<area-slug> / officer.<area-slug>. If an env password
- * is unset, that role is not seeded (never hardcode passwords in this
- * public repo). Changing an env password rotates the seeded accounts'
- * password on next cold start.
+ * Staff assignments: the higher authority assigns an official email to a
+ * Mukhbir / Police Officer role + area. The employee signs in with that
+ * email via Clerk OTP (or Google); on first sign-in the profile is
+ * auto-provisioned from this table (see server-auth.ts). There is no staff
+ * sign-up and no staff password.
+ *
+ * Seeded demo assignments use Gmail plus-aliases that deliver to one inbox
+ * for testing. For a real deployment, replace these rows with official
+ * government email addresses (authority inserts email + role + area).
  */
-async function seedStaffAccounts(
+export interface StaffAssignmentSeed {
+  email: string;
+  role: "Mukhbir" | "PoliceOfficer";
+  areaId: number;
+  fullName: string;
+  badgeNumber: string | null;
+  rank: string | null;
+}
+
+export const STAFF_ASSIGNMENT_SEEDS: StaffAssignmentSeed[] = SEED_AREAS.flatMap(
+  ([areaId, areaName, stationName, , slug]) => [
+    {
+      email: `zaeemali272+mukhbir.${slug}@gmail.com`,
+      role: "Mukhbir" as const,
+      areaId,
+      fullName: `Mukhbir — ${areaName}`,
+      badgeNumber: null,
+      rank: null,
+    },
+    {
+      email: `zaeemali272+officer.${slug}@gmail.com`,
+      role: "PoliceOfficer" as const,
+      areaId,
+      fullName: `Police Officer — ${stationName}`,
+      badgeNumber: `OFF-${String(areaId).padStart(3, "0")}`,
+      rank: "Inspector",
+    },
+  ]
+);
+
+async function seedStaffAssignments(
   sql: NeonQueryFunction<false, false>
 ): Promise<void> {
-  const mukhbirPassword = process.env.MUKHBIR_SEED_PASSWORD;
-  const officerPassword = process.env.OFFICER_SEED_PASSWORD;
-  if (!mukhbirPassword && !officerPassword) return;
-
-  for (const [areaId, areaName, stationName, , slug] of SEED_AREAS) {
-    const staff: Array<{
-      username: string;
-      password: string | undefined;
-      role: "Mukhbir" | "PoliceOfficer";
-      fullName: string;
-    }> = [
-      {
-        username: `mukhbir.${slug}`,
-        password: mukhbirPassword,
-        role: "Mukhbir",
-        fullName: `Mukhbir — ${areaName}`,
-      },
-      {
-        username: `officer.${slug}`,
-        password: officerPassword,
-        role: "PoliceOfficer",
-        fullName: `Police Officer — ${stationName}`,
-      },
-    ];
-
-    for (const account of staff) {
-      if (!account.password) continue;
-      const clerkUserId = `staff:${account.username}`;
-      const email = `${account.username}@staff.local`;
-      const users = await sql`
-        INSERT INTO users (clerk_user_id, area_id, full_name, email, role)
-        VALUES (${clerkUserId}, ${areaId}, ${account.fullName}, ${email}, ${account.role})
-        ON CONFLICT (clerk_user_id) DO UPDATE
-          SET area_id = EXCLUDED.area_id,
-              full_name = EXCLUDED.full_name,
-              role = EXCLUDED.role,
-              is_active = true
-        RETURNING user_id`;
-      const userId = users[0].user_id as number;
-
-      if (account.role === "PoliceOfficer") {
-        const badgeNumber = `OFF-${String(areaId).padStart(3, "0")}`;
-        await sql`
-          INSERT INTO police_officers (user_id, area_id, badge_number, rank, station_name)
-          VALUES (${userId}, ${areaId}, ${badgeNumber}, 'Inspector', ${stationName})
-          ON CONFLICT (user_id) DO UPDATE
-            SET area_id = EXCLUDED.area_id,
-                station_name = EXCLUDED.station_name,
-                is_active = true`;
-      }
-
-      const existing = await sql`
-        SELECT password_hash FROM staff_credentials
-        WHERE username = ${account.username}`;
-      if (
-        existing.length === 0 ||
-        !verifyPassword(account.password, existing[0].password_hash as string)
-      ) {
-        await sql`
-          INSERT INTO staff_credentials (username, user_id, password_hash)
-          VALUES (${account.username}, ${userId}, ${hashPassword(account.password)})
-          ON CONFLICT (username) DO UPDATE
-            SET user_id = EXCLUDED.user_id,
-                password_hash = EXCLUDED.password_hash,
-                updated_at = now()`;
-      }
-    }
+  for (const a of STAFF_ASSIGNMENT_SEEDS) {
+    await sql`
+      INSERT INTO staff_assignments
+        (email, role, area_id, full_name, badge_number, rank)
+      VALUES (${a.email}, ${a.role}, ${a.areaId}, ${a.fullName},
+              ${a.badgeNumber}, ${a.rank})
+      ON CONFLICT (email) DO UPDATE
+        SET role = EXCLUDED.role,
+            area_id = EXCLUDED.area_id,
+            full_name = EXCLUDED.full_name,
+            badge_number = EXCLUDED.badge_number,
+            rank = EXCLUDED.rank,
+            is_active = true,
+            updated_at = now()`;
   }
 }
 
@@ -165,11 +146,26 @@ export function ensureSchema(): Promise<void> {
         is_active BOOLEAN NOT NULL DEFAULT true,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`;
+    // Legacy username/password staff table (Stage 2). Dormant since staff
+    // moved to assigned-email OTP; kept so existing rows are not dropped.
     await sql`
       CREATE TABLE IF NOT EXISTS staff_credentials (
         username TEXT PRIMARY KEY,
         user_id INT NOT NULL UNIQUE REFERENCES users(user_id),
         password_hash TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`;
+    await sql`
+      CREATE TABLE IF NOT EXISTS staff_assignments (
+        assignment_id SERIAL PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        role TEXT NOT NULL CHECK (role IN ('Mukhbir','PoliceOfficer')),
+        area_id INT NOT NULL REFERENCES areas(area_id),
+        full_name TEXT NOT NULL,
+        badge_number TEXT,
+        rank TEXT,
+        is_active BOOLEAN NOT NULL DEFAULT true,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`;
@@ -240,7 +236,7 @@ export function ensureSchema(): Promise<void> {
         VALUES (${id}, ${name}, ${description})
         ON CONFLICT (category_id) DO NOTHING`;
     }
-    await seedStaffAccounts(sql);
+    await seedStaffAssignments(sql);
   })();
   return schemaReady;
 }

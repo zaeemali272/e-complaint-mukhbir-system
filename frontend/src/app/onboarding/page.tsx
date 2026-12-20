@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PortalHeader } from "@/components/layout/portal-header";
+import { PortalFooter } from "@/components/layout/portal-footer";
 import { useAppAuth } from "@/components/auth/app-auth-provider";
 import { getAreas, getMyProfile, submitOnboarding } from "@/lib/api";
 import {
@@ -15,13 +16,13 @@ import {
 import type { Area } from "@/types/user";
 
 const inputClass =
-  "mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/30";
+  "mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-gov-green focus:outline-none focus:ring-2 focus:ring-gov-green/30";
 const labelClass = "block text-sm font-medium text-slate-800";
 
 /**
  * Citizen onboarding. Public sign-up (email OTP) is only for citizens /
  * complainants. Mukhbir and Police Officer accounts are assigned by the
- * higher authority and sign in at /staff-login — no role selection here.
+ * higher authority by assigned email and sign in with email OTP — no role selection here.
  */
 export default function OnboardingPage() {
   const router = useRouter();
@@ -117,17 +118,17 @@ export default function OnboardingPage() {
       <PortalHeader />
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:px-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
-          <h1 className="text-xl font-bold text-slate-900">
+          <h1 className="text-xl font-bold text-gov-navy">
             Citizen Registration
           </h1>
           <p className="mt-2 text-sm text-slate-600">
             Complete your details to register complaints and track FIRs.
             Mukhbir and Police Officer accounts are issued by the higher
-            authority — staff sign in on the{" "}
-            <Link href="/staff-login" className="font-medium text-teal-800 underline hover:text-teal-900">
-              staff login page
+            authority — staff sign in with their assigned email and OTP (
+            <Link href="/staff-login" className="font-semibold text-gov-green underline hover:text-gov-green-dark">
+              staff access
             </Link>
-            .
+            ).
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -168,13 +169,14 @@ export default function OnboardingPage() {
               </p>
             )}
             <div className="sm:col-span-2">
-              <button type="submit" disabled={submitting} className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-teal-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700">
+              <button type="submit" disabled={submitting} className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-gov-green px-6 py-2.5 text-sm font-semibold text-white hover:bg-gov-green-dark disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gov-green">
                 {submitting ? "Registering..." : "Complete Registration"}
               </button>
             </div>
           </form>
         </div>
       </main>
+      <PortalFooter />
     </div>
   );
 }
