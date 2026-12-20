@@ -38,10 +38,14 @@ export function CustomSignIn() {
   const [code, setCode] = React.useState("");
   const [step, setStep] = React.useState<"password" | "otp">("password");
   const [error, setError] = React.useState<string | null>(null);
-  const busy = fetchStatus === "fetching";
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
+  const busy = submitting || fetchStatus === "fetching";
 
   async function finish(otpAlreadyDone: boolean) {
-    const { error: finalizeError } = await signIn.finalize();
+    let finalizeError;
+    try { ({ error: finalizeError } = await signIn.finalize()); }
+    catch (err) { setError(clerkErrorMessage(err)); return; }
     if (finalizeError) {
       setError(clerkErrorMessage(finalizeError));
       return;
@@ -54,7 +58,7 @@ export function CustomSignIn() {
     }
   }
 
-  async function onPasswordSubmit(e: React.FormEvent) {
+  async function onPasswordSubmitInner(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     saveLastEmail(email.trim());
@@ -100,7 +104,7 @@ export function CustomSignIn() {
     setError("Sign-in could not be completed. Please try again.");
   }
 
-  async function onOtpSubmit(e: React.FormEvent) {
+  async function onOtpSubmitInner(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     const { error: verifyError } = await signIn.mfa.verifyEmailCode({
@@ -117,13 +121,14 @@ export function CustomSignIn() {
     setError("Verification could not be completed. Please try again.");
   }
 
-  async function onResend() {
+  async function onResendInner() {
     setError(null);
     const { error: sendError } = await signIn.mfa.sendEmailCode();
-    if (sendError) setError(clerkErrorMessage(sendError));
+    if (sendError) { setError(clerkErrorMessage(sendError)); return false; }
+    return true;
   }
 
-  async function onGoogle() {
+  async function onGoogleInner() {
     setError(null);
     const { error: ssoError } = await signIn.sso({
       strategy: "oauth_google",
@@ -133,7 +138,7 @@ export function CustomSignIn() {
     if (ssoError) setError(clerkErrorMessage(ssoError));
   }
 
-  async function onForgotPassword() {
+  async function onForgotPasswordInner() {
     setError(null);
     if (!email.trim()) {
       setError("Enter your email first, then tap Forgot password.");
@@ -155,6 +160,23 @@ export function CustomSignIn() {
     router.push("/reset-password");
   }
 
+  const wrap = (fn: (e: React.FormEvent) => Promise<void>) => async (e: React.FormEvent) => {
+    setSubmitting(true);
+    try { await fn(e); } catch (err) { setError(clerkErrorMessage(err)); }
+    finally { setSubmitting(false); }
+  };
+  const onPasswordSubmit = wrap(onPasswordSubmitInner);
+  const onOtpSubmit = wrap(onOtpSubmitInner);
+  const onResend = async () => { setSubmitting(true); setNotice(null);
+    try { if (await onResendInner()) setNotice("A new code was sent to your email."); }
+    catch (err) { setError(clerkErrorMessage(err)); } finally { setSubmitting(false); } };
+  const onGoogle = async () => { setSubmitting(true);
+    try { await onGoogleInner(); } catch (err) { setError(clerkErrorMessage(err)); }
+    finally { setSubmitting(false); } };
+  const onForgotPassword = async () => { setSubmitting(true);
+    try { await onForgotPasswordInner(); } catch (err) { setError(clerkErrorMessage(err)); }
+    finally { setSubmitting(false); } };
+
   if (step === "otp") {
     return (
       <AuthCard
@@ -162,6 +184,7 @@ export function CustomSignIn() {
         subtitle={`Password accepted. We sent a one-time code to ${email}. Enter it to finish signing in.`}
       >
         <AuthError message={error} />
+        {notice ? <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3.5 py-2.5 text-sm text-green-800">{notice}</p> : null}
         <form onSubmit={onOtpSubmit}>
           <AuthField
             label="One-time code"
