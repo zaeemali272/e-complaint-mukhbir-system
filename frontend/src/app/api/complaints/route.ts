@@ -23,8 +23,10 @@ export async function GET() {
 }
 
 /**
- * Citizen registers a complaint. It routes to the Mukhbir (witness) of
- * the chosen area first: status PENDING_MUKHBIR.
+ * Citizen registers a complaint in their assigned precinct. The precinct
+ * always comes from the server-side profile, never from the request body,
+ * so it cannot be changed by the client. It routes to that precinct's
+ * Mukhbir (witness) first: status PENDING_MUKHBIR.
  */
 export async function POST(request: NextRequest) {
   await connection();
@@ -58,9 +60,10 @@ export async function POST(request: NextRequest) {
   if (evidenceNote && evidenceNote.length > 500) {
     return json("Evidence note must be at most 500 characters.", 400);
   }
-  if (!Number.isInteger(body.categoryId) || !Number.isInteger(body.areaId)) {
-    return json("categoryId and areaId are required.", 400);
+  if (!Number.isInteger(body.categoryId)) {
+    return json("categoryId is required.", 400);
   }
+  const areaId = profile.areaId;
   const incidentAt = new Date(body.incidentAt);
   if (Number.isNaN(incidentAt.getTime())) {
     return json("A valid incident date/time is required.", 400);
@@ -72,8 +75,8 @@ export async function POST(request: NextRequest) {
   await ensureSchema();
   const sql = getSql();
   const area = await sql`
-    SELECT area_name FROM areas WHERE area_id = ${body.areaId}`;
-  if (area.length === 0) return json("Selected area does not exist.", 400);
+    SELECT area_name FROM areas WHERE area_id = ${areaId}`;
+  if (area.length === 0) return json("Assigned precinct does not exist.", 400);
   const category = await sql`
     SELECT name FROM crime_categories WHERE category_id = ${body.categoryId}`;
   if (category.length === 0) return json("Selected category does not exist.", 400);
@@ -82,14 +85,14 @@ export async function POST(request: NextRequest) {
     INSERT INTO complaints
       (complainant_user_id, area_id, category_id, title, description,
        incident_location, incident_at, evidence_note, status)
-    VALUES (${profile.userId}, ${body.areaId}, ${body.categoryId}, ${title},
+    VALUES (${profile.userId}, ${areaId}, ${body.categoryId}, ${title},
             ${description}, ${incidentLocation}, ${incidentAt.toISOString()},
             ${evidenceNote}, 'PENDING_MUKHBIR')
     RETURNING complaint_id`;
   const complaintId = inserted[0].complaint_id as number;
 
   await notifyAreaRole(
-    body.areaId,
+    areaId,
     "Mukhbir",
     "COMPLAINT_FILED",
     "New complaint awaiting verification",

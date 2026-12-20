@@ -3,12 +3,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   createComplaint,
-  getAreas,
   getCategories,
   mukhbirDecision,
   officerDecision,
 } from "@/lib/api";
-import type { Area, UserProfile } from "@/types/user";
+import type { UserProfile } from "@/types/user";
 import type { Complaint, CrimeCategory } from "@/types/complaint";
 import { ComplaintCard } from "./complaint-card";
 
@@ -35,10 +34,8 @@ export function CitizenPanel({
   complaints: Complaint[];
   onChanged: () => void;
 }) {
-  const [areas, setAreas] = useState<Area[]>([]);
   const [categories, setCategories] = useState<CrimeCategory[]>([]);
   const [categoryId, setCategoryId] = useState("");
-  const [areaId, setAreaId] = useState(String(profile.areaId ?? ""));
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [incidentLocation, setIncidentLocation] = useState("");
@@ -50,11 +47,7 @@ export function CitizenPanel({
 
   useEffect(() => {
     void (async () => {
-      const [areaResult, categoryResult] = await Promise.all([
-        getAreas(),
-        getCategories(),
-      ]);
-      if (areaResult.data) setAreas(areaResult.data);
+      const categoryResult = await getCategories();
       if (categoryResult.data) setCategories(categoryResult.data);
     })();
   }, []);
@@ -63,8 +56,8 @@ export function CitizenPanel({
     event.preventDefault();
     setError(null);
     setSuccess(null);
-    if (!categoryId || !areaId) {
-      setError("Select a category and area.");
+    if (!categoryId) {
+      setError("Select a category.");
       return;
     }
     if (!incidentAt) {
@@ -74,7 +67,7 @@ export function CitizenPanel({
     setSubmitting(true);
     const result = await createComplaint({
       categoryId: Number(categoryId),
-      areaId: Number(areaId),
+      areaId: profile.areaId,
       title,
       description,
       incidentLocation,
@@ -105,9 +98,9 @@ export function CitizenPanel({
           Register a Complaint
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Your complaint goes first to the Mukhbir of the selected area, who
-          verifies it as a witness. If approved, it proceeds to the police
-          station for FIR registration.
+          Your complaint is registered in your assigned precinct and goes
+          first to its Mukhbir, who verifies it as a witness. If approved, it
+          proceeds to the police station for FIR registration.
         </p>
         <form onSubmit={handleSubmit} className="mt-5 grid gap-4 sm:grid-cols-2">
           <div>
@@ -120,15 +113,14 @@ export function CitizenPanel({
             </select>
           </div>
           <div>
-            <label htmlFor="area" className={labelClass}>Area where it happened</label>
-            <select id="area" required value={areaId} onChange={(e) => setAreaId(e.target.value)} className={inputClass}>
-              <option value="">Select area</option>
-              {areas.map((a) => (
-                <option key={a.areaId} value={a.areaId}>
-                  {a.areaName} ({a.stationName})
-                </option>
-              ))}
-            </select>
+            <span className={labelClass}>Your precinct</span>
+            <p className="mt-1 flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-900">
+              {profile.areaName}
+              {profile.stationName ? ` (${profile.stationName})` : ""}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Fixed from your profile — it cannot be changed here.
+            </p>
           </div>
           <div className="sm:col-span-2">
             <label htmlFor="title" className={labelClass}>Title</label>
