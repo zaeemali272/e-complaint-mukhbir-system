@@ -140,3 +140,30 @@ export function clerkErrorMessage(error: unknown): string {
     "Something went wrong. Please try again."
   );
 }
+
+/** Clerk calls (incl. captcha/protect check) can hang after a failed
+ * attempt, leaving the button on "Please wait..." forever. Race every
+ * auth call against a timeout so failure is visible and retryable. */
+export function withAuthTimeout<T>(promise: Promise<T>, ms = 15000): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(
+        () =>
+          reject(
+            new Error(
+              "This is taking too long. Check your connection and tap the button again to retry."
+            )
+          ),
+        ms
+      )
+    ),
+  ]);
+}
+
+/** Clerk captcha/protect widget mount point. Remount (via key change)
+ * after a failed attempt so a fresh token is issued on retry instead
+ * of reusing a consumed/failed one. */
+export function CaptchaSlot({ remountKey }: { remountKey: number }) {
+  return <div key={remountKey} id="clerk-captcha" />;
+}

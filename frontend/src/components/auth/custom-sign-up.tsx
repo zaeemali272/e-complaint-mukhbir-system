@@ -11,6 +11,8 @@ import {
   AuthSubmit,
   GoogleButton,
   clerkErrorMessage,
+  withAuthTimeout,
+  CaptchaSlot,
 } from "@/components/auth/auth-ui";
 import {
   clearLastEmail,
@@ -31,7 +33,7 @@ const MIN_PASSWORD = 15;
  * old dead-end "Fill in missing fields" screen.
  */
 export function CustomSignUp() {
-  const { signUp, errors, fetchStatus } = useSignUp();
+  const { signUp, errors } = useSignUp();
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -43,7 +45,11 @@ export function CustomSignUp() {
   const [lastName, setLastName] = React.useState("");
   const [legalAccepted, setLegalAccepted] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
-  const busy = submitting || fetchStatus === "fetching";
+  // Local submitting only: Clerk fetchStatus can stay "fetching" after a
+  // failed captcha/protect check, wedging the button on retry.
+  const busy = submitting;
+  const [captchaKey, setCaptchaKey] = React.useState(0);
+  const refreshCaptcha = () => setCaptchaKey((k) => k + 1);
   const resumedRef = React.useRef(false);
   const pendingEmail = email.trim() || signUp.emailAddress || "";
 
@@ -53,7 +59,7 @@ export function CustomSignUp() {
   async function onStartOver() {
     setError(null); setNotice(null); setSubmitting(true);
     try {
-      const { error: resetError } = await signUp.reset();
+      const { error: resetError } = await withAuthTimeout(signUp.reset());
       if (resetError) { setError(clerkErrorMessage(resetError)); return; }
     } catch (err) {
       setError(clerkErrorMessage(err));
@@ -82,7 +88,7 @@ export function CustomSignUp() {
 
   const finish = React.useCallback(async () => {
     let finalizeError;
-    try { ({ error: finalizeError } = await signUp.finalize()); }
+    try { ({ error: finalizeError } = await withAuthTimeout(signUp.finalize())); }
     catch (err) { setError(clerkErrorMessage(err)); return; }
     if (finalizeError) {
       setError(clerkErrorMessage(finalizeError));
@@ -122,7 +128,7 @@ export function CustomSignUp() {
       return true;
     }
     if (signUp.unverifiedFields?.includes("email_address")) {
-      const { error: sendError } = await signUp.verifications.sendEmailCode();
+      const { error: sendError } = await withAuthTimeout(signUp.verifications.sendEmailCode());
       if (sendError) {
         setError(clerkErrorMessage(sendError));
         return true;
@@ -161,11 +167,12 @@ export function CustomSignUp() {
     saveLastEmail(email.trim());
     setSubmitting(true);
     try {
-      const { error: createError } = await signUp.password({
+      const { error: createError } = await withAuthTimeout(signUp.password({
         emailAddress: email.trim(),
         password,
-      });
+      }));
       if (createError) {
+        refreshCaptcha();
         if (await advance()) return;
         setError(clerkErrorMessage(createError));
         return;
@@ -174,6 +181,7 @@ export function CustomSignUp() {
         setError("Registration could not continue. Please try again.");
       }
     } catch (err) {
+      refreshCaptcha();
       setError(clerkErrorMessage(err));
     } finally { setSubmitting(false); }
   }
@@ -184,8 +192,9 @@ export function CustomSignUp() {
     if (passwordTooShort()) return;
     setSubmitting(true);
     try {
-      const { error: updateError } = await signUp.update({ password });
+      const { error: updateError } = await withAuthTimeout(signUp.update({ password }));
       if (updateError) {
+        refreshCaptcha();
         setError(clerkErrorMessage(updateError));
         return;
       }
@@ -197,6 +206,7 @@ export function CustomSignUp() {
         setError("Registration could not continue. Please try again.");
       }
     } catch (err) {
+      refreshCaptcha();
       setError(clerkErrorMessage(err));
     } finally { setSubmitting(false); }
   }
@@ -206,11 +216,11 @@ export function CustomSignUp() {
     setError(null); setNotice(null);
     setSubmitting(true);
     try {
-      const { error: updateError } = await signUp.update({
+      const { error: updateError } = await withAuthTimeout(signUp.update({
         ...(signUp.missingFields?.includes("first_name") ? { firstName: firstName.trim() } : {}),
         ...(signUp.missingFields?.includes("last_name") ? { lastName: lastName.trim() } : {}),
         ...(signUp.missingFields?.includes("legal_accepted") ? { legalAccepted } : {}),
-      });
+      }));
       if (updateError) { setError(clerkErrorMessage(updateError)); return; }
       if (!(await advance())) setError("Registration could not continue. Please try again.");
     } catch (err) { setError(clerkErrorMessage(err)); }
@@ -222,7 +232,7 @@ export function CustomSignUp() {
     setError(null); setNotice(null);
     setSubmitting(true);
     try {
-      const { error: verifyError } = await signUp.verifications.verifyEmailCode({ code: code.trim() });
+      const { error: verifyError } = await withAuthTimeout(signUp.verifications.verifyEmailCode({ code: code.trim() }));
       if (verifyError) { setError(clerkErrorMessage(verifyError)); return; }
       if (!(await advance())) setError("Verification could not be completed. Please try again.");
     } catch (err) { setError(clerkErrorMessage(err)); }
@@ -232,7 +242,7 @@ export function CustomSignUp() {
   async function onResend() {
     setError(null); setNotice(null); setSubmitting(true);
     try {
-      const { error: sendError } = await signUp.verifications.sendEmailCode();
+      const { error: sendError } = await withAuthTimeout(signUp.verifications.sendEmailCode());
       if (sendError) setError(clerkErrorMessage(sendError));
       else setNotice("A new code was sent to your email.");
     } catch (err) { setError(clerkErrorMessage(err)); }
@@ -242,11 +252,11 @@ export function CustomSignUp() {
   async function onGoogle() {
     setError(null); setNotice(null); setSubmitting(true);
     try {
-      const { error: ssoError } = await signUp.sso({
+      const { error: ssoError } = await withAuthTimeout(signUp.sso({
         strategy: "oauth_google",
         redirectUrl: "/verify-otp",
         redirectCallbackUrl: "/sso-callback",
-      });
+      }));
       if (ssoError) setError(clerkErrorMessage(ssoError));
     } catch (err) { setError(clerkErrorMessage(err)); }
     finally { setSubmitting(false); }
@@ -304,7 +314,7 @@ export function CustomSignUp() {
             error={errors.fields.password?.message}
             required
           />
-          <div id="clerk-captcha" />
+          <CaptchaSlot remountKey={captchaKey} />
           <AuthSubmit busy={busy}>Set password and continue</AuthSubmit>
         </form>
         {startOverButton}
@@ -376,7 +386,7 @@ export function CustomSignUp() {
           error={errors.fields.password?.message}
           required
         />
-        <div id="clerk-captcha" />
+        <CaptchaSlot remountKey={captchaKey} />
         <AuthSubmit busy={busy}>Continue</AuthSubmit>
       </form>
     </AuthCard>
