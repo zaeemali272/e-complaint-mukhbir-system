@@ -28,6 +28,15 @@ export function saveLastEmail(email: string): void {
   }
 }
 
+export function clearLastEmail(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(LAST_EMAIL_KEY);
+  } catch {
+    // Ignore.
+  }
+}
+
 export function getLastEmail(): string {
   if (typeof window === "undefined") return "";
   try {

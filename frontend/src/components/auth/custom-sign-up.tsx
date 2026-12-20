@@ -12,8 +12,12 @@ import {
   GoogleButton,
   clerkErrorMessage,
 } from "@/components/auth/auth-ui";
-import { saveLastEmail } from "@/lib/browser-session";
-import { markOtpVerified } from "@/lib/otp-gate";
+import {
+  clearLastEmail,
+  markAuthFlowStarted,
+  saveLastEmail,
+} from "@/lib/browser-session";
+import { clearOtpVerified, markOtpVerified } from "@/lib/otp-gate";
 
 type Step = "form" | "otp" | "missing-password" | "missing-fields";
 const MIN_PASSWORD = 15;
@@ -41,6 +45,40 @@ export function CustomSignUp() {
   const [submitting, setSubmitting] = React.useState(false);
   const busy = submitting || fetchStatus === "fetching";
   const resumedRef = React.useRef(false);
+  const pendingEmail = email.trim() || signUp.emailAddress || "";
+
+  /** Escape a half-finished registration: abandon the Clerk sign-up
+   * attempt (reset clears local Clerk state), clear local flags, and
+   * return to a fresh sign-up form. */
+  async function onStartOver() {
+    setError(null); setNotice(null); setSubmitting(true);
+    try {
+      const { error: resetError } = await signUp.reset();
+      if (resetError) { setError(clerkErrorMessage(resetError)); return; }
+    } catch (err) {
+      setError(clerkErrorMessage(err));
+      return;
+    } finally { setSubmitting(false); }
+    clearLastEmail();
+    clearOtpVerified();
+    markAuthFlowStarted();
+    resumedRef.current = false;
+    setEmail(""); setPassword(""); setCode("");
+    setFirstName(""); setLastName(""); setLegalAccepted(false);
+    setStep("form");
+    setNotice("Previous registration discarded. Start again with any email.");
+  }
+
+  const startOverButton = (
+    <button
+      type="button"
+      onClick={onStartOver}
+      disabled={busy}
+      className="mt-4 w-full text-center text-sm font-medium text-slate-600 underline hover:text-slate-900 disabled:opacity-60"
+    >
+      Use a different email / Start over
+    </button>
+  );
 
   const finish = React.useCallback(async () => {
     let finalizeError;
@@ -218,7 +256,7 @@ export function CustomSignUp() {
     return (
       <AuthCard
         title="Verify your email"
-        subtitle={`We sent a one-time code to ${email || signUp.emailAddress || "your email"}. Enter it to finish registration.`}
+        subtitle={`We sent a one-time code to ${pendingEmail || "your email"}. Enter it to finish registration.`}
       >
         <AuthError message={error} />
         {notice ? <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3.5 py-2.5 text-sm text-green-800">{notice}</p> : null}
@@ -243,6 +281,7 @@ export function CustomSignUp() {
         >
           Resend code
         </button>
+        {startOverButton}
       </AuthCard>
     );
   }
@@ -251,7 +290,7 @@ export function CustomSignUp() {
     return (
       <AuthCard
         title="Set your password"
-        subtitle="Your account was started earlier and still needs a password. Set one to finish registration — you will use it with an email OTP code at every login."
+        subtitle={`Registration for ${pendingEmail || "your email"} was started earlier and still needs a password. Set one to finish — you will use it with an email OTP code at every login.`}
       >
         <AuthError message={error} />
         <form onSubmit={onMissingPasswordSubmit}>
@@ -268,13 +307,14 @@ export function CustomSignUp() {
           <div id="clerk-captcha" />
           <AuthSubmit busy={busy}>Set password and continue</AuthSubmit>
         </form>
+        {startOverButton}
       </AuthCard>
     );
   }
 
   if (step === "missing-fields") {
     return (
-      <AuthCard title="Complete your registration" subtitle="A few details are still missing to finish creating your account.">
+      <AuthCard title="Complete your registration" subtitle={`A few details are still missing to finish creating your account${pendingEmail ? ` for ${pendingEmail}` : ""}.`}>
         <AuthError message={error} />
         <form onSubmit={onMissingFieldsSubmit}>
           {signUp.missingFields?.includes("first_name") ? (
@@ -291,6 +331,7 @@ export function CustomSignUp() {
           ) : null}
           <AuthSubmit busy={busy}>Continue</AuthSubmit>
         </form>
+        {startOverButton}
       </AuthCard>
     );
   }
@@ -313,6 +354,7 @@ export function CustomSignUp() {
     >
       <GoogleButton onClick={onGoogle} busy={busy} />
       <AuthError message={error} />
+      {notice ? <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3.5 py-2.5 text-sm text-green-800">{notice}</p> : null}
       <form onSubmit={onFormSubmit}>
         <AuthField
           label="Email address"
