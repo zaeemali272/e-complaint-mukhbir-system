@@ -1,0 +1,130 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useSignIn } from "@clerk/nextjs";
+import { PortalHeader } from "@/components/layout/portal-header";
+import { PortalFooter } from "@/components/layout/portal-footer";
+import {
+  AuthCard,
+  AuthError,
+  AuthField,
+  AuthSubmit,
+  clerkErrorMessage,
+} from "@/components/auth/auth-ui";
+import { getLastEmail } from "@/lib/browser-session";
+import { useAppAuth } from "@/components/auth/app-auth-provider";
+import { AuthCardSkeleton } from "@/components/auth/clerk-appearance";
+
+/**
+ * Forgot password: email OTP code (sent from /sign-in) + new password,
+ * via Clerk resetPasswordEmailCode. After reset the user signs in
+ * normally: password first, then OTP.
+ */
+function ResetPasswordForm() {
+  const { signIn, fetchStatus } = useSignIn();
+  const router = useRouter();
+  const [code, setCode] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [done, setDone] = React.useState(false);
+  const busy = fetchStatus === "fetching";
+  const email = getLastEmail();
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const { error: verifyError } =
+      await signIn.resetPasswordEmailCode.verifyCode({ code: code.trim() });
+    if (verifyError) {
+      setError(clerkErrorMessage(verifyError));
+      return;
+    }
+    const { error: submitError } =
+      await signIn.resetPasswordEmailCode.submitPassword({
+        password,
+        signOutOfOtherSessions: true,
+      });
+    if (submitError) {
+      setError(clerkErrorMessage(submitError));
+      return;
+    }
+    setDone(true);
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50">
+      <PortalHeader hideAuthActions />
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-12">
+        {done ? (
+          <AuthCard
+            title="Password reset"
+            subtitle="Your new password is set. Sign in with your password, then verify with the OTP code sent to your email."
+          >
+            <button
+              type="button"
+              onClick={() => router.replace("/sign-in")}
+              className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-gov-navy px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-gov-navy-dark"
+            >
+              Go to sign in
+            </button>
+          </AuthCard>
+        ) : (
+          <AuthCard
+            title="Reset password"
+            subtitle={`Enter the OTP code sent to ${email || "your email"} and choose a new password.`}
+            footer={
+              <Link
+                href="/sign-in"
+                className="font-semibold text-gov-green hover:text-gov-green-dark"
+              >
+                Back to sign in
+              </Link>
+            }
+          >
+            <AuthError message={error} />
+            <form onSubmit={onSubmit}>
+              <AuthField
+                label="One-time code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="Enter code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                required
+              />
+              <AuthField
+                label="New password"
+                type="password"
+                autoComplete="new-password"
+                placeholder="At least 15 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <AuthSubmit busy={busy}>Reset password</AuthSubmit>
+            </form>
+          </AuthCard>
+        )}
+      </main>
+      <PortalFooter />
+    </div>
+  );
+}
+
+export default function ResetPasswordPage() {
+  const { isClerkActive } = useAppAuth();
+  if (!isClerkActive) {
+    return (
+      <div className="flex min-h-screen flex-col bg-slate-50">
+        <PortalHeader hideAuthActions />
+        <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-12">
+          <AuthCardSkeleton label="Password reset needs Clerk keys..." />
+        </main>
+        <PortalFooter />
+      </div>
+    );
+  }
+  return <ResetPasswordForm />;
+}

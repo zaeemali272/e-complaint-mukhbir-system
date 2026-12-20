@@ -1,14 +1,11 @@
 "use client";
 
 import { Suspense, useEffect } from "react";
-import { SignUp } from "@clerk/nextjs";
+import { CustomSignUp } from "@/components/auth/custom-sign-up";
 import Link from "next/link";
 import { PortalHeader } from "@/components/layout/portal-header";
 import { PortalFooter } from "@/components/layout/portal-footer";
-import {
-  AuthCardSkeleton,
-  clerkAppearance,
-} from "@/components/auth/clerk-appearance";
+import { AuthCardSkeleton } from "@/components/auth/clerk-appearance";
 import { useAppAuth } from "@/components/auth/app-auth-provider";
 import { markAuthFlowStarted } from "@/lib/browser-session";
 
@@ -23,18 +20,12 @@ export default function SignUpPage() {
     <div className="flex min-h-screen flex-col bg-slate-50">
       <PortalHeader hideAuthActions />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-12">
-        <p className="mb-4 text-center text-sm text-slate-600">Citizen registration: verify your email with an OTP code and set a password. Mukhbir and Police Officer accounts are issued by the higher authority — no staff sign-up.</p>
+        <p className="mb-4 text-center text-sm text-slate-600">Citizen registration: set a password and verify your email with an OTP code. Mukhbir and Police Officer accounts are issued by the higher authority — no staff sign-up.</p>
         {isClerkActive ? (
           <Suspense
             fallback={<AuthCardSkeleton label="Loading sign-up..." />}
           >
-            <SignUp
-              path="/sign-up"
-              routing="path"
-              signInUrl="/sign-in"
-              fallbackRedirectUrl="/auth-check"
-              appearance={clerkAppearance}
-            />
+            <CustomSignUp />
           </Suspense>
         ) : (
           <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
@@ -66,7 +57,7 @@ export default function SignUpPage() {
           <Link href="/staff-login" className="font-semibold text-gov-green underline hover:text-gov-green-dark">
             assigned staff email
           </Link>{" "}
-          — the OTP code will be sent to that email. Staff accounts are
+          — password first, then the OTP code sent to that email. Staff accounts are
           issued by the higher authority and cannot be registered online.
         </p>
       </main>

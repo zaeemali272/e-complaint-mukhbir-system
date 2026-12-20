@@ -7,6 +7,7 @@ const isProtectedRoute = createRouteMatcher([
   "/onboarding(.*)",
   "/auth-check(.*)",
   "/dashboard(.*)",
+  "/verify-otp(.*)",
 ]);
 
 const clerkHandler = clerkMiddleware(async (auth, req) => {
@@ -16,7 +17,7 @@ const clerkHandler = clerkMiddleware(async (auth, req) => {
 });
 
 export default function proxy(req: NextRequest, event: NextFetchEvent) {
-  // Everyone (citizens + assigned staff) signs in through Clerk email OTP.
+  // Everyone (citizens + assigned staff) signs in through Clerk: password, then email OTP.
   // Legacy staff_session cookies from the old username/password login are
   // still honoured until expiry. Presence of the cookie lets the page
   // load; the cookie signature and profile are verified server-side by

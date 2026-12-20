@@ -16,7 +16,8 @@ import {
   markBrowserSessionActive,
   saveLastEmail,
 } from "@/lib/browser-session";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { isOtpVerified } from "@/lib/otp-gate";
 
 interface AppAuthState {
   isLoaded: boolean;
@@ -35,7 +36,9 @@ const AppAuthContext = createContext<AppAuthState | null>(null);
 const DEMO_SESSION_KEY = "ecomplaint_demo_signed_in";
 
 function ClerkBackedAuthBridge({ children }: { children: React.ReactNode }) {
-  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
+  const { isLoaded, isSignedIn, userId, sessionId, getToken } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
   const { user } = useUser();
   const { signOut } = useClerk();
   const sessionCheckDone = React.useRef(false);
@@ -60,6 +63,20 @@ function ClerkBackedAuthBridge({ children }: { children: React.ReactNode }) {
       void signOut({ redirectUrl: "/sign-in" });
     }
   }, [isLoaded, isSignedIn, user, signOut]);
+
+  // Password + OTP gate: a session that has not completed the email
+  // OTP step this browser session cannot open protected pages.
+  React.useEffect(() => {
+    if (!isLoaded || !isSignedIn || !sessionId) return;
+    if (!isCurrentBrowserSession()) return; // sign-out path above handles it
+    const protectedPath =
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/onboarding") ||
+      pathname.startsWith("/auth-check");
+    if (protectedPath && !isOtpVerified(sessionId)) {
+      router.replace("/verify-otp");
+    }
+  }, [isLoaded, isSignedIn, sessionId, pathname, router]);
 
   // Keep last-used email fresh for sign-in autofill (user may load after
   // the session check above).
@@ -165,7 +182,7 @@ export function AppAuthProvider({
         signInUrl="/sign-in"
         signUpUrl="/sign-up"
         signInFallbackRedirectUrl="/auth-check"
-        signUpFallbackRedirectUrl="/onboarding"
+        signUpFallbackRedirectUrl="/auth-check"
       >
         <ClerkBackedAuthBridge>{children}</ClerkBackedAuthBridge>
       </ClerkProvider>
