@@ -34,7 +34,8 @@ export function VerifyOtp() {
   const emailAddressId = user?.primaryEmailAddress?.id ?? "";
 
   const sendCode = React.useCallback(async () => {
-    if (!session || !emailAddressId) return;
+    if (!session) { setError("Your session expired. Please sign in again."); return; }
+    if (!emailAddressId) { setError("No email address found for this account. Please sign out and sign in again."); return; }
     setBusy(true);
     setError(null);
     try {
@@ -80,14 +81,19 @@ export function VerifyOtp() {
       router.replace("/auth-check");
       return;
     }
-    if (startedRef.current || !emailAddressId) return;
+    if (!emailAddressId) {
+      queueMicrotask(() => setError("No email address found for this account. Please sign out and sign in again."));
+      return;
+    }
+    if (startedRef.current) return;
     startedRef.current = true;
     void sendCode();
   }, [isLoaded, session, emailAddressId, router, sendCode]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!session) return;
+    if (!session) { setError("Your session expired. Please sign in again."); return; }
+    if (!sent) { setError("Code not sent yet. Tap Resend code."); return; }
     setBusy(true);
     setError(null);
     try {

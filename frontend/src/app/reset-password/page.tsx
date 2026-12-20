@@ -29,28 +29,42 @@ function ResetPasswordForm() {
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState(false);
-  const busy = fetchStatus === "fetching";
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
+  const busy = submitting || fetchStatus === "fetching";
   const email = getLastEmail();
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    const { error: verifyError } =
-      await signIn.resetPasswordEmailCode.verifyCode({ code: code.trim() });
-    if (verifyError) {
-      setError(clerkErrorMessage(verifyError));
+    setError(null); setNotice(null);
+    if (password.length < 15) {
+      setError(`New password must be at least 15 characters (you entered ${password.length}).`);
       return;
     }
-    const { error: submitError } =
-      await signIn.resetPasswordEmailCode.submitPassword({
-        password,
-        signOutOfOtherSessions: true,
-      });
-    if (submitError) {
-      setError(clerkErrorMessage(submitError));
-      return;
-    }
-    setDone(true);
+    setSubmitting(true);
+    try {
+      const { error: verifyError } =
+        await signIn.resetPasswordEmailCode.verifyCode({ code: code.trim() });
+      if (verifyError) { setError(clerkErrorMessage(verifyError)); return; }
+      const { error: submitError } =
+        await signIn.resetPasswordEmailCode.submitPassword({
+          password,
+          signOutOfOtherSessions: true,
+        });
+      if (submitError) { setError(clerkErrorMessage(submitError)); return; }
+      setDone(true);
+    } catch (err) { setError(clerkErrorMessage(err)); }
+    finally { setSubmitting(false); }
+  }
+
+  async function onResend() {
+    setError(null); setNotice(null); setSubmitting(true);
+    try {
+      const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
+      if (sendError) setError(clerkErrorMessage(sendError));
+      else setNotice("A new code was sent to your email.");
+    } catch (err) { setError(clerkErrorMessage(err)); }
+    finally { setSubmitting(false); }
   }
 
   return (
@@ -84,6 +98,7 @@ function ResetPasswordForm() {
             }
           >
             <AuthError message={error} />
+            {notice ? <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3.5 py-2.5 text-sm text-green-800">{notice}</p> : null}
             <form onSubmit={onSubmit}>
               <AuthField
                 label="One-time code"
@@ -105,6 +120,9 @@ function ResetPasswordForm() {
               />
               <AuthSubmit busy={busy}>Reset password</AuthSubmit>
             </form>
+            <button type="button" onClick={onResend} disabled={busy} className="mt-4 w-full text-center text-sm font-medium text-gov-green hover:text-gov-green-dark disabled:opacity-60">
+              Resend code
+            </button>
           </AuthCard>
         )}
       </main>

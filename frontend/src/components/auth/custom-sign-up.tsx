@@ -15,7 +15,8 @@ import {
 import { saveLastEmail } from "@/lib/browser-session";
 import { markOtpVerified } from "@/lib/otp-gate";
 
-type Step = "form" | "otp" | "missing-password";
+type Step = "form" | "otp" | "missing-password" | "missing-fields";
+const MIN_PASSWORD = 15;
 
 /**
  * Custom Clerk citizen registration: email + password, then email OTP
@@ -33,11 +34,18 @@ export function CustomSignUp() {
   const [code, setCode] = React.useState("");
   const [step, setStep] = React.useState<Step>("form");
   const [error, setError] = React.useState<string | null>(null);
-  const busy = fetchStatus === "fetching";
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const [firstName, setFirstName] = React.useState("");
+  const [lastName, setLastName] = React.useState("");
+  const [legalAccepted, setLegalAccepted] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
+  const busy = submitting || fetchStatus === "fetching";
   const resumedRef = React.useRef(false);
 
   const finish = React.useCallback(async () => {
-    const { error: finalizeError } = await signUp.finalize();
+    let finalizeError;
+    try { ({ error: finalizeError } = await signUp.finalize()); }
+    catch (err) { setError(clerkErrorMessage(err)); return; }
     if (finalizeError) {
       setError(clerkErrorMessage(finalizeError));
       return;
@@ -53,11 +61,26 @@ export function CustomSignUp() {
       await finish();
       return true;
     }
+    if (signUp.status === "abandoned") {
+      setError(
+        "This registration attempt expired. Please start again below."
+      );
+      setStep("form");
+      return true;
+    }
     if (
       signUp.missingFields?.includes("password") ||
       (signUp.status === "missing_requirements" && !signUp.hasPassword)
     ) {
       setStep("missing-password");
+      return true;
+    }
+    if (
+      signUp.missingFields?.some((f) =>
+        ["first_name", "last_name", "legal_accepted"].includes(f)
+      )
+    ) {
+      setStep("missing-fields");
       return true;
     }
     if (signUp.unverifiedFields?.includes("email_address")) {
@@ -85,67 +108,110 @@ export function CustomSignUp() {
     }
   }, [signUp, advance]);
 
+  function passwordTooShort(): boolean {
+    if (password.length >= MIN_PASSWORD) return false;
+    setError(
+      `Password must be at least ${MIN_PASSWORD} characters (you entered ${password.length}).`
+    );
+    return true;
+  }
+
   async function onFormSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    setError(null); setNotice(null);
+    if (passwordTooShort()) return;
     saveLastEmail(email.trim());
-    const { error: createError } = await signUp.password({
-      emailAddress: email.trim(),
-      password,
-    });
-    if (createError) {
-      // Existing half-created attempt for this email: try to resume it.
-      if (await advance()) return;
-      setError(clerkErrorMessage(createError));
-      return;
-    }
-    if (!(await advance())) {
-      setError("Registration could not continue. Please try again.");
-    }
+    setSubmitting(true);
+    try {
+      const { error: createError } = await signUp.password({
+        emailAddress: email.trim(),
+        password,
+      });
+      if (createError) {
+        if (await advance()) return;
+        setError(clerkErrorMessage(createError));
+        return;
+      }
+      if (!(await advance())) {
+        setError("Registration could not continue. Please try again.");
+      }
+    } catch (err) {
+      setError(clerkErrorMessage(err));
+    } finally { setSubmitting(false); }
   }
 
   async function onMissingPasswordSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    const { error: updateError } = await signUp.update({ password });
-    if (updateError) {
-      setError(clerkErrorMessage(updateError));
-      return;
-    }
-    if (!(await advance())) {
-      setError("Registration could not continue. Please try again.");
-    }
+    setError(null); setNotice(null);
+    if (passwordTooShort()) return;
+    setSubmitting(true);
+    try {
+      const { error: updateError } = await signUp.update({ password });
+      if (updateError) {
+        setError(clerkErrorMessage(updateError));
+        return;
+      }
+      if (signUp.missingFields?.includes("password") && !signUp.hasPassword) {
+        setError("Password was not accepted. Use at least 15 characters and try again.");
+        return;
+      }
+      if (!(await advance())) {
+        setError("Registration could not continue. Please try again.");
+      }
+    } catch (err) {
+      setError(clerkErrorMessage(err));
+    } finally { setSubmitting(false); }
+  }
+
+  async function onMissingFieldsSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null); setNotice(null);
+    setSubmitting(true);
+    try {
+      const { error: updateError } = await signUp.update({
+        ...(signUp.missingFields?.includes("first_name") ? { firstName: firstName.trim() } : {}),
+        ...(signUp.missingFields?.includes("last_name") ? { lastName: lastName.trim() } : {}),
+        ...(signUp.missingFields?.includes("legal_accepted") ? { legalAccepted } : {}),
+      });
+      if (updateError) { setError(clerkErrorMessage(updateError)); return; }
+      if (!(await advance())) setError("Registration could not continue. Please try again.");
+    } catch (err) { setError(clerkErrorMessage(err)); }
+    finally { setSubmitting(false); }
   }
 
   async function onOtpSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    const { error: verifyError } = await signUp.verifications.verifyEmailCode(
-      { code: code.trim() }
-    );
-    if (verifyError) {
-      setError(clerkErrorMessage(verifyError));
-      return;
-    }
-    if (!(await advance())) {
-      setError("Verification could not be completed. Please try again.");
-    }
+    setError(null); setNotice(null);
+    setSubmitting(true);
+    try {
+      const { error: verifyError } = await signUp.verifications.verifyEmailCode({ code: code.trim() });
+      if (verifyError) { setError(clerkErrorMessage(verifyError)); return; }
+      if (!(await advance())) setError("Verification could not be completed. Please try again.");
+    } catch (err) { setError(clerkErrorMessage(err)); }
+    finally { setSubmitting(false); }
   }
 
   async function onResend() {
-    setError(null);
-    const { error: sendError } = await signUp.verifications.sendEmailCode();
-    if (sendError) setError(clerkErrorMessage(sendError));
+    setError(null); setNotice(null); setSubmitting(true);
+    try {
+      const { error: sendError } = await signUp.verifications.sendEmailCode();
+      if (sendError) setError(clerkErrorMessage(sendError));
+      else setNotice("A new code was sent to your email.");
+    } catch (err) { setError(clerkErrorMessage(err)); }
+    finally { setSubmitting(false); }
   }
 
   async function onGoogle() {
-    setError(null);
-    const { error: ssoError } = await signUp.sso({
-      strategy: "oauth_google",
-      redirectUrl: "/verify-otp",
-      redirectCallbackUrl: "/sso-callback",
-    });
-    if (ssoError) setError(clerkErrorMessage(ssoError));
+    setError(null); setNotice(null); setSubmitting(true);
+    try {
+      const { error: ssoError } = await signUp.sso({
+        strategy: "oauth_google",
+        redirectUrl: "/verify-otp",
+        redirectCallbackUrl: "/sso-callback",
+      });
+      if (ssoError) setError(clerkErrorMessage(ssoError));
+    } catch (err) { setError(clerkErrorMessage(err)); }
+    finally { setSubmitting(false); }
   }
 
   if (step === "otp") {
@@ -155,6 +221,7 @@ export function CustomSignUp() {
         subtitle={`We sent a one-time code to ${email || signUp.emailAddress || "your email"}. Enter it to finish registration.`}
       >
         <AuthError message={error} />
+        {notice ? <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3.5 py-2.5 text-sm text-green-800">{notice}</p> : null}
         <form onSubmit={onOtpSubmit}>
           <AuthField
             label="One-time code"
@@ -200,6 +267,29 @@ export function CustomSignUp() {
           />
           <div id="clerk-captcha" />
           <AuthSubmit busy={busy}>Set password and continue</AuthSubmit>
+        </form>
+      </AuthCard>
+    );
+  }
+
+  if (step === "missing-fields") {
+    return (
+      <AuthCard title="Complete your registration" subtitle="A few details are still missing to finish creating your account.">
+        <AuthError message={error} />
+        <form onSubmit={onMissingFieldsSubmit}>
+          {signUp.missingFields?.includes("first_name") ? (
+            <AuthField label="First name" autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+          ) : null}
+          {signUp.missingFields?.includes("last_name") ? (
+            <AuthField label="Last name" autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+          ) : null}
+          {signUp.missingFields?.includes("legal_accepted") ? (
+            <label className="mb-4 flex items-start gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={legalAccepted} onChange={(e) => setLegalAccepted(e.target.checked)} required className="mt-0.5" />
+              I accept the terms of this portal.
+            </label>
+          ) : null}
+          <AuthSubmit busy={busy}>Continue</AuthSubmit>
         </form>
       </AuthCard>
     );
