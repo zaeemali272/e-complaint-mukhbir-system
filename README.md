@@ -49,9 +49,9 @@ npm run dev                  # http://localhost:3000
 
 ## Deploying to Vercel (live, free)
 The live deployment runs entirely free: Next.js on Vercel, Clerk email-OTP
-authentication for citizens, assigned username/password credentials for
-staff, and Neon Postgres. Schema + seeds (areas, crime categories, staff
-accounts) are created idempotently on first request (`frontend/src/lib/db.ts`).
+authentication for everyone, and Neon Postgres. Schema + seeds (areas,
+crime categories, staff email assignments) are created idempotently on
+first request (`frontend/src/lib/db.ts`).
 The ASP.NET Core + SQL Server implementation in `backend/` + `database/`
 remains the lab version and can still be used locally by setting
 `NEXT_PUBLIC_API_BASE_URL`.
@@ -60,10 +60,17 @@ remains the lab version and can still be used locally by setting
 - **Citizens** sign up and log in with an email OTP code (Clerk). Public
   sign-up is citizens only; onboarding always creates a Complainant profile.
 - **Mukhbir / Police Officer** accounts are assigned by the higher authority
-  (no sign-up). One account per area is seeded from env passwords:
-  `mukhbir.<area>` / `officer.<area>` for samanabad, gulberg, model-town,
-  johar-town, garhi-shahu, iqbal-town. Staff sign in at `/staff-login`
-  (scrypt-hashed passwords, signed httpOnly session cookie).
+  by **email** (no sign-up, no staff password). The `staff_assignments`
+  table maps an assigned email to role + area; the employee signs in with
+  that email + OTP (or Google) and their profile is auto-provisioned on
+  first sign-in. Seeded demo assignments use Gmail plus-aliases
+  (`zaeemali272+mukhbir.<area>@gmail.com` /
+  `zaeemali272+officer.<area>@gmail.com` for samanabad, gulberg, model-town,
+  johar-town, garhi-shahu, iqbal-town) so OTP codes land in one inbox for
+  testing — note staff must use the email-OTP option with the exact alias,
+  since Google sign-in uses the base address. For a real deployment the
+  authority replaces these rows with official government emails.
+  `/staff-login` is now an explainer page pointing staff to email sign-in.
 - **Complaint flow:** citizen registers a complaint for an area
   (`PENDING_MUKHBIR`) → that area's Mukhbir, as witness, approves
   (`VERIFIED`) or rejects (`REJECTED_BY_MUKHBIR`) with remarks → that area's
@@ -72,8 +79,7 @@ remains the lab version and can still be used locally by setting
   the station visit (`VISIT_SCHEDULED`). Citizens track status, remarks, FIR
   number, and visit schedule; in-app notifications fire at each step.
   Area scoping is enforced server-side on every read and action.
-- New API routes: `POST /api/staff/login`, `POST /api/staff/logout`,
-  `GET /api/categories`, `GET|POST /api/complaints`,
+- API routes: `GET /api/categories`, `GET|POST /api/complaints`,
   `GET /api/complaints/[id]`,
   `POST /api/complaints/[id]/mukhbir-decision`,
   `POST /api/complaints/[id]/officer-decision`,
@@ -87,9 +93,8 @@ remains the lab version and can still be used locally by setting
    - `DATABASE_URL` — Neon Postgres connection string.
    - `NEXT_PUBLIC_ENABLE_DEMO_MODE=false` — real mode, no mock fallback.
    - `NEXT_PUBLIC_API_BASE_URL` — leave unset on Vercel (built-in API routes).
-   - `MUKHBIR_SEED_PASSWORD` / `OFFICER_SEED_PASSWORD` — seed passwords for
-     the assigned staff accounts (required for staff login; see
-     `frontend/.env.example` for the username list).
-   - `STAFF_SESSION_SECRET` — optional; derived from `DATABASE_URL` if unset.
-3. Deploy. Citizens sign in with an email OTP code; staff sign in at
-   `/staff-login` with their assigned username and password.
+   - No staff seed-password env vars are needed anymore
+     (`MUKHBIR_SEED_PASSWORD` / `OFFICER_SEED_PASSWORD` can be removed from
+     Vercel). Staff assignments live in the `staff_assignments` table.
+3. Deploy. Everyone signs in with an email OTP code; assigned staff emails
+   open their Mukhbir / Police Officer dashboard automatically.

@@ -5,7 +5,11 @@ import {
   getSql,
   isDatabaseConfigured,
 } from "@/lib/db";
-import { getAuthIdentity, resolveClerkUserId } from "@/lib/server-auth";
+import {
+  getAuthIdentity,
+  loadProfileByClerkUserId,
+  resolveClerkUserId,
+} from "@/lib/server-auth";
 import type { OnboardingPayload } from "@/types/user";
 
 function badRequest(message: string) {
@@ -18,7 +22,8 @@ function conflict(message: string) {
 /**
  * Citizen onboarding only. Public sign-up (Clerk email OTP) is for
  * complainants; Mukhbir and Police Officer accounts are assigned by the
- * higher authority and log in at /staff-login — they never onboard here.
+ * higher authority (staff_assignments by email) and sign in with email
+ * OTP — they are auto-provisioned and never onboard here.
  * Any role sent by the client is ignored; the role is forced Complainant.
  */
 export async function POST(request: NextRequest) {
@@ -43,6 +48,14 @@ export async function POST(request: NextRequest) {
       { message: "Staff accounts do not use citizen onboarding." },
       { status: 403 }
     );
+  }
+  if (identity?.kind === "clerk") {
+    // Assigned staff email: provision + return the staff profile instead
+    // of creating a citizen profile.
+    const existingProfile = await loadProfileByClerkUserId(identity);
+    if (existingProfile && existingProfile.role !== "Complainant") {
+      return NextResponse.json(existingProfile);
+    }
   }
   const clerkUserId =
     identity?.clerkUserId ?? (await resolveClerkUserId(body.clerkUserId));

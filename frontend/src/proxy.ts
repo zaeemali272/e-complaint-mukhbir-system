@@ -16,8 +16,9 @@ const clerkHandler = clerkMiddleware(async (auth, req) => {
 });
 
 export default function proxy(req: NextRequest, event: NextFetchEvent) {
-  // Staff (Mukhbir / Police Officer) use an assigned username + password
-  // session cookie instead of Clerk. Presence of the cookie lets the page
+  // Everyone (citizens + assigned staff) signs in through Clerk email OTP.
+  // Legacy staff_session cookies from the old username/password login are
+  // still honoured until expiry. Presence of the cookie lets the page
   // load; the cookie signature and profile are verified server-side by
   // /api/users/me and every API route.
   const hasStaffSession = Boolean(req.cookies.get("staff_session")?.value);

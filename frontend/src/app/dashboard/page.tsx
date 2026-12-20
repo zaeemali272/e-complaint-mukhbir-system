@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Bell, RefreshCw } from "lucide-react";
 import { PortalHeader } from "@/components/layout/portal-header";
+import { PortalFooter } from "@/components/layout/portal-footer";
 import { useAppAuth } from "@/components/auth/app-auth-provider";
 import {
   CitizenPanel,
@@ -101,7 +103,7 @@ export default function DashboardPage() {
         <PortalHeader />
         <main className="mx-auto flex w-full max-w-lg flex-1 items-center justify-center px-4 py-12">
           <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 text-center" role="status">
-            <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-slate-200 border-t-teal-700" aria-hidden="true" />
+            <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-slate-200 border-t-gov-green" aria-hidden="true" />
             <p className="mt-4 text-sm font-medium text-slate-700">Loading your dashboard...</p>
           </div>
         </main>
@@ -124,7 +126,7 @@ export default function DashboardPage() {
                 setLoading(true);
                 setRetryCount((c) => c + 1);
               }}
-              className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+              className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-gov-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-gov-navy-dark"
             >
               Retry
             </button>
@@ -146,7 +148,7 @@ export default function DashboardPage() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-2xl font-bold tracking-tight text-gov-navy">
               {ROLE_TITLES[profile.role]}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
@@ -161,25 +163,26 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => void refreshData()}
-            className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gov-navy bg-white px-4 py-2 text-sm font-semibold text-gov-navy hover:bg-gov-navy-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gov-green"
           >
-            Refresh
+            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
           </button>
         </div>
 
         {notifications.length > 0 && (
           <section aria-labelledby="notifications" className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="notifications" className="text-base font-bold text-slate-900">
+              <h2 id="notifications" className="flex items-center gap-2 text-base font-bold text-gov-navy">
+                <Bell className="h-4 w-4 text-gov-green" aria-hidden="true" />
                 Notifications
                 {unread > 0 && (
-                  <span className="ml-2 inline-flex items-center rounded-full bg-teal-700 px-2 py-0.5 text-xs font-semibold text-white">
+                  <span className="ml-2 inline-flex items-center rounded-full bg-gov-green px-2 py-0.5 text-xs font-semibold text-white">
                     {unread} new
                   </span>
                 )}
               </h2>
               {unread > 0 && (
-                <button type="button" onClick={() => void handleMarkAllRead()} className="text-sm font-medium text-teal-800 underline hover:text-teal-900">
+                <button type="button" onClick={() => void handleMarkAllRead()} className="text-sm font-medium text-gov-green underline hover:text-gov-green-dark">
                   Mark all read
                 </button>
               )}
@@ -210,6 +213,7 @@ export default function DashboardPage() {
           )}
         </div>
       </main>
+      <PortalFooter />
     </div>
   );
 }

@@ -13,7 +13,7 @@ import type { Complaint, CrimeCategory } from "@/types/complaint";
 import { ComplaintCard } from "./complaint-card";
 
 const inputClass =
-  "mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/30";
+  "mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-gov-green focus:outline-none focus:ring-2 focus:ring-gov-green/30";
 const labelClass = "block text-sm font-medium text-slate-800";
 
 function EmptyState({ text }: { text: string }) {
@@ -156,10 +156,10 @@ export function CitizenPanel({
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 sm:col-span-2">{error}</p>
           )}
           {success && (
-            <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900 sm:col-span-2">{success}</p>
+            <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-gov-green-dark sm:col-span-2">{success}</p>
           )}
           <div className="sm:col-span-2">
-            <button type="submit" disabled={submitting} className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-teal-700 px-6 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700">
+            <button type="submit" disabled={submitting} className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-gov-green px-6 py-2.5 text-sm font-semibold text-white hover:bg-gov-green-dark disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gov-green">
               {submitting ? "Registering..." : "Register Complaint"}
             </button>
           </div>
@@ -227,7 +227,7 @@ function MukhbirDecisionForm({
       />
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" disabled={busy !== null} onClick={() => void decide("approve")} className="inline-flex min-h-[44px] items-center rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60">
+        <button type="button" disabled={busy !== null} onClick={() => void decide("approve")} className="inline-flex min-h-[44px] items-center rounded-lg bg-gov-green px-5 py-2.5 text-sm font-semibold text-white hover:bg-gov-green-dark disabled:opacity-60">
           {busy === "approve" ? "Approving..." : "Approve — Send to Police"}
         </button>
         <button type="button" disabled={busy !== null} onClick={() => void decide("reject")} className="inline-flex min-h-[44px] items-center rounded-lg border border-red-300 bg-white px-5 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60">
@@ -349,7 +349,7 @@ function OfficerActions({
         />
         {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" disabled={busy !== null} onClick={() => void act("register_fir")} className="inline-flex min-h-[44px] items-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+          <button type="button" disabled={busy !== null} onClick={() => void act("register_fir")} className="inline-flex min-h-[44px] items-center rounded-lg bg-gov-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-gov-navy-dark disabled:opacity-60">
             {busy === "register_fir" ? "Registering..." : "Register FIR"}
           </button>
           <button type="button" disabled={busy !== null} onClick={() => void act("reject")} className="inline-flex min-h-[44px] items-center rounded-lg border border-red-300 bg-white px-5 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60">
@@ -383,7 +383,7 @@ function OfficerActions({
           </div>
         </div>
         {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
-        <button type="button" disabled={busy !== null} onClick={() => void act("schedule_visit")} className="mt-3 inline-flex min-h-[44px] items-center rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60">
+        <button type="button" disabled={busy !== null} onClick={() => void act("schedule_visit")} className="mt-3 inline-flex min-h-[44px] items-center rounded-lg bg-gov-green px-5 py-2.5 text-sm font-semibold text-white hover:bg-gov-green-dark disabled:opacity-60">
           {busy === "schedule_visit" ? "Scheduling..." : "Schedule Visit"}
         </button>
       </div>

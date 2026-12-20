@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PortalHeader } from "@/components/layout/portal-header";
+import { PortalFooter } from "@/components/layout/portal-footer";
 import { getMyProfile } from "@/lib/api";
 
 /**
@@ -52,7 +53,7 @@ export default function AuthCheckPage() {
           {!error ? (
             <>
               <div
-                className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-teal-700"
+                className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-gov-green"
                 aria-hidden="true"
               />
               <h1 className="mt-5 text-lg font-bold text-slate-900">
@@ -74,7 +75,7 @@ export default function AuthCheckPage() {
                   setError(null);
                   setRetryCount((c) => c + 1);
                 }}
-                className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-gov-navy px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-gov-navy-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gov-green"
               >
                 Retry Verification
               </button>
@@ -82,6 +83,7 @@ export default function AuthCheckPage() {
           )}
         </div>
       </main>
+      <PortalFooter />
     </div>
   );
 }

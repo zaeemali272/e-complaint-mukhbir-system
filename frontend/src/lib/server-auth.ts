@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
 import { isClerkConfigured } from "@/lib/clerk-config";
 import { DASHBOARD_SECTIONS, ensureSchema, getSql } from "@/lib/db";
@@ -10,10 +10,14 @@ import type { UserProfile, UserRole } from "@/types/user";
 
 /**
  * Unified session resolution.
- * - Staff (Mukhbir / Police Officer): signed staff_session cookie from
- *   username + password login (assigned credentials, no sign-up).
- * - Citizens: Clerk session (email OTP sign-up and login).
- * Staff cookie is checked first.
+ * - Everyone signs in through Clerk (email OTP / Google). Citizens
+ *   self-register and onboard as Complainant. Mukhbir / Police Officer
+ *   emails are pre-assigned by the higher authority in staff_assignments;
+ *   on first sign-in their profile is auto-provisioned with the assigned
+ *   role + area (see provisionStaffProfileIfAssigned).
+ * - Legacy: a signed staff_session cookie from the old username/password
+ *   login is still honoured until it expires, but there is no longer any
+ *   username/password login path in the UI or API.
  */
 
 export interface AuthIdentity {
@@ -70,12 +74,68 @@ export function mapProfileRow(
   };
 }
 
+/**
+ * If the signed-in Clerk user's primary email is in staff_assignments
+ * (assigned by the higher authority), create their Mukhbir / Police
+ * Officer profile. Returns true when a profile was provisioned.
+ * Email comes from Clerk currentUser() (Backend API), never from the
+ * client, so a citizen cannot claim a staff role by sending an email.
+ */
+async function provisionStaffProfileIfAssigned(
+  identity: AuthIdentity
+): Promise<boolean> {
+  if (identity.kind !== "clerk" || !isClerkConfigured()) return false;
+  let email: string | null = null;
+  let clerkFullName: string | null = null;
+  try {
+    const user = await currentUser();
+    if (!user || user.id !== identity.clerkUserId) return false;
+    const primary =
+      user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId) ??
+      user.emailAddresses[0];
+    email = primary?.emailAddress?.trim().toLowerCase() ?? null;
+    clerkFullName = user.fullName;
+  } catch {
+    return false;
+  }
+  if (!email) return false;
+
+  const sql = getSql();
+  const assignments = await sql`
+    SELECT email, role, area_id, full_name, badge_number, rank
+    FROM staff_assignments
+    WHERE lower(email) = ${email} AND is_active = true`;
+  if (assignments.length === 0) return false;
+  const a = assignments[0];
+
+  const inserted = await sql`
+    INSERT INTO users (clerk_user_id, area_id, full_name, email, role)
+    VALUES (${identity.clerkUserId}, ${a.area_id},
+            ${(a.full_name as string) || clerkFullName || email},
+            ${email}, ${a.role})
+    ON CONFLICT (clerk_user_id) DO NOTHING
+    RETURNING user_id`;
+  if (inserted.length === 0) return false;
+  const userId = inserted[0].user_id as number;
+
+  if (a.role === "PoliceOfficer") {
+    const areas = await sql`
+      SELECT station_name FROM areas WHERE area_id = ${a.area_id}`;
+    await sql`
+      INSERT INTO police_officers (user_id, area_id, badge_number, rank, station_name)
+      VALUES (${userId}, ${a.area_id}, ${a.badge_number}, ${a.rank},
+              ${areas[0]?.station_name ?? ""})
+      ON CONFLICT (user_id) DO NOTHING`;
+  }
+  return true;
+}
+
 export async function loadProfileByClerkUserId(
   identity: AuthIdentity
 ): Promise<CurrentProfile | null> {
   await ensureSchema();
   const sql = getSql();
-  const rows = await sql`
+  let rows = await sql`
     SELECT u.user_id, u.clerk_user_id, u.area_id, a.area_name,
            COALESCE(po.station_name, a.station_name) AS station_name,
            u.full_name, u.cnic, u.phone, u.email, u.role,
@@ -84,7 +144,21 @@ export async function loadProfileByClerkUserId(
     LEFT JOIN areas a ON u.area_id = a.area_id
     LEFT JOIN police_officers po ON u.user_id = po.user_id
     WHERE u.clerk_user_id = ${identity.clerkUserId} AND u.is_active = true`;
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    // First sign-in with an authority-assigned staff email: provision the
+    // Mukhbir / Police Officer profile and skip citizen onboarding.
+    if (!(await provisionStaffProfileIfAssigned(identity))) return null;
+    rows = await sql`
+      SELECT u.user_id, u.clerk_user_id, u.area_id, a.area_name,
+             COALESCE(po.station_name, a.station_name) AS station_name,
+             u.full_name, u.cnic, u.phone, u.email, u.role,
+             po.badge_number, po.rank, u.created_at
+      FROM users u
+      LEFT JOIN areas a ON u.area_id = a.area_id
+      LEFT JOIN police_officers po ON u.user_id = po.user_id
+      WHERE u.clerk_user_id = ${identity.clerkUserId} AND u.is_active = true`;
+    if (rows.length === 0) return null;
+  }
   return mapProfileRow(rows[0] as ProfileRow, identity);
 }
 

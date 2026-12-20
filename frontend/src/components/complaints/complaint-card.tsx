@@ -9,11 +9,11 @@ import {
 
 const STATUS_STYLES: Record<ComplaintStatus, string> = {
   PENDING_MUKHBIR: "border-amber-200 bg-amber-50 text-amber-900",
-  VERIFIED: "border-blue-200 bg-blue-50 text-blue-800",
+  VERIFIED: "border-blue-200 bg-blue-50 text-blue-900",
   REJECTED_BY_MUKHBIR: "border-red-200 bg-red-50 text-red-800",
-  FIR_REGISTERED: "border-teal-200 bg-teal-50 text-teal-800",
+  FIR_REGISTERED: "border-teal-200 bg-teal-50 text-gov-green",
   REJECTED_BY_OFFICER: "border-red-200 bg-red-50 text-red-800",
-  VISIT_SCHEDULED: "border-teal-300 bg-teal-100 text-teal-900",
+  VISIT_SCHEDULED: "border-teal-300 bg-teal-100 text-gov-green-dark",
 };
 
 export function formatDateTime(value?: string | null): string {
@@ -41,7 +41,7 @@ function TimelineStep({
 }) {
   const dot =
     state === "done"
-      ? "bg-teal-700"
+      ? "bg-gov-green"
       : state === "current"
         ? "bg-amber-500"
         : state === "rejected"
@@ -166,7 +166,7 @@ export function ComplaintCard({
       </div>
 
       {complaint.firNumber && (
-        <p className="mt-2 text-sm font-medium text-teal-800">
+        <p className="mt-2 text-sm font-medium text-gov-green">
           FIR Number: {complaint.firNumber}
         </p>
       )}
@@ -175,7 +175,7 @@ export function ComplaintCard({
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="mt-3 inline-flex min-h-[36px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+        className="mt-3 inline-flex min-h-[36px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gov-green"
       >
         {expanded ? "Hide details" : "View details & timeline"}
       </button>

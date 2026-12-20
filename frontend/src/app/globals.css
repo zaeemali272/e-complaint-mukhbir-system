@@ -8,6 +8,13 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  /* Government portal palette: deep green + navy, flat, no gradients. */
+  --color-gov-green: #01411c;
+  --color-gov-green-dark: #013314;
+  --color-gov-green-soft: #e7f2ea;
+  --color-gov-navy: #0b2a4a;
+  --color-gov-navy-dark: #071e36;
+  --color-gov-navy-soft: #e8eef5;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
